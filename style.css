@@ -1,0 +1,118 @@
+/* Date Roulette - change these colors to make it yours */
+:root {
+    --berry: #ae204e;
+    --rose: #db376a;
+    --paper: #fffaf5;
+    --ink: #702344;
+}
+
+* { box-sizing: border-box;}
+
+/* Pink gingham */
+body {
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    padding: 40px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    color: var(--ink);
+    font-family: "Trebuchet MS", sans-serif;
+    background-color: #fff1ef;
+    background-image: 
+      linear-gradient(90deg, #ff8eb238 50%, transparent 50%),
+      linear-gradient(#ff8eb238 50%, transparent 50%);
+    background-size: 36px 36px;
+}
+
+h1 {
+    margin: 0 0 28px;
+    color: var(--berry);
+    font: italic bold clamp(34px, 10vw, 82px)/1.1 Georgia, serif;
+    letter-spacing: -.055em;
+    text-shadow: 0 3px white, 0 6px #f6a1b9;
+    transform: rotate(-3deg);
+}
+
+h1::before, h1::after{
+    content: "♥";
+    display: inline-block;
+    margin: 0 .45em;
+    color: var(--rose);
+    font-size: .43em;
+    vertical-align: middle;
+    transform: rotate(-18deg);
+}
+
+h1::after { transform: rotate(18deg); }
+
+/* Stitched valentine */
+#game {
+    width: min(100%, 550px);
+    padding: 42px clamp(24px, 6vw, 54px);
+    background: var(--paper);
+    border: 3px soild #ea7194;
+    border-radius: 34px;
+    outline: 2px dashed #f8afbe;
+    outline-offset: -12px;
+    box-shadow: 0 7px #f7a6b9, 0 16px 30px #ae204e24;
+}
+
+/* The letter disappears when you give the character a picture. */
+#character:not([src]), #character[src=""] { display: none; }
+
+#game:not(:has(#character[src]:not([src=""]))):before {
+    content: "♥";
+    display: grid;
+    place-items: center;
+    margin: 6px auto 30px;
+    width: 148px;
+    height: 98px;
+    border: 3px solid #b93861;
+    border-radius: 10px;
+    background:
+     linear-gradient(35deg, transparent 49%, #b93861 50% 52%, #ffe5eb 53%) top left / 51% 57% no-repeat,
+     linear-gradient(-35deg, transparent 49%, #df7392 50% 52%, #ffc4d3 53%) bottom left / 51% 55% no-repeat,
+     linear-gradient(-145deg, transparent 49%, #df7392 50% 52%, #ffc4d3 53%) bottm right / 51% 55% no-repeat,
+     #ffaac2;
+    color: #d52054;
+    font: 48px/1 Georgia, serif;
+    text-shadow: 0 2px white;
+    box-shadow: 0 5px #f7cad5;
+    transform: rotate(-8deg);
+}
+
+#character {
+    display: block;
+    width: 100%;
+    height: min(38vh, 340px);
+    object-fit: contain;
+    margin-bottom: 18px;
+}
+
+#dateText {
+    margin: 0 0 24px;
+    font: bold clamp(20px, 4vw, 26px)/1.4 Georgia, serif;
+}
+
+#dateButton {
+    width: min(100%, 310px);
+    padding: 15px 8px;
+    color: white;
+    background: linear-gradient(#df396d, #bf1b50);
+    border: 2px solid #a51946;
+    border-radius: 50px;
+    box-shadow: inset 0 3px #ffffff47, 0 5px #991641;
+    cursor: pointer;
+    font: bold 18px "Trebuchet MS", sans-serif;
+    transition: transform .15s, filter .15s;
+}
+
+#dateButton::before { content: "♡  "; }
+#dateButton::after { content: "  ♡"; }
+#dateButton:hover { transform: translateY(-2px); filter: brightness(1.06); }
+#dateButton:active { transform: translateY(4px); box-shadow: 0 1px #991641; }
+#dateButton:focus-visible { outline: 3px solid var(--ink); outline-offset: 7px; }
