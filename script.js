@@ -39,6 +39,7 @@ let track = "";
 let muted = false;
 // One voice clip per spoken line. Keep the background track running underneath.
 const voices = {
+  "frenchperson.png": "frenchguyspeaking.mp3",
   "wheezy.png": "wheezysnort.mp3",
   "truck.png": "truck.mp3",
   "horse.png": "horseneigh.mp3",
@@ -1930,8 +1931,8 @@ function askFamily(c) {
   const later=node('button',q,'Ask me later');
   later.type='button';later.style.cssText='background:none;color:#80133e;font:15px system-ui;border:0;text-decoration:underline;box-shadow:none;cursor:pointer';
   later.onclick=()=>q.close();
-  q.onclose=()=>q.remove();
-  document.body.append(q);q.showModal();
+  q.onclose=()=>{stopVoice();q.remove()};
+  document.body.append(q);q.showModal();speak(c);
 }
 function launchEnding(c,kids) {
   const savedTrack=track;
@@ -1954,7 +1955,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v3.2");
+const releaseBadge = node("small",game,"♥ Date Roulette · v3.3");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
@@ -2015,16 +2016,27 @@ window.homeMovie = function(o={}) {
  #drMovie .pair div{width:42%;max-width:210px}
  #drMovie .pair canvas{width:100%;display:block;touch-action:none;cursor:grab;border-radius:50%;border:4px solid #ce4d76;background:#fedee5}
  #drMovie input[type=range]{width:100%;accent-color:#a61649}
- #drMovie .screen{display:block;width:min(100%,97vh);margin:auto}
- #drMovie .bar{padding:8px}
+ #drMovie:has(.player:not([hidden])){position:fixed;inset:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;border-radius:0;overflow:hidden;background:#190811}
+ #drMovie .player{height:100%;display:flex;flex-direction:column;position:relative;isolation:isolate}
+ #drMovie .ambience{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(24px) brightness(.55);transform:scale(1.14);z-index:-1}
+ #drMovie .screen{display:block;width:100%;height:0;flex:1;min-height:0;object-fit:contain}
+ #drMovie .bar{padding:4px 6px max(4px,env(safe-area-inset-bottom));background:#190811b3}
+ #drMovie .bar button{font-size:clamp(12px,2.8vw,15px);padding:9px clamp(6px,1.5vw,16px);margin:2px}
+ #drMovie:has(.player:not([hidden])) [role=status]{position:absolute;top:0;left:0;right:0;background:#190811cf}
+ html:has(#drMovie[open]){overflow:hidden}
  </style>
  <section class="prep"><h2>Our home movie ♥</h2>Drag each face into place. Use the sliders to zoom.
  <div class="pair"></div><small>Photos stay on this device. No portrait? Use the stand-in.</small><br>
  <button data-go disabled>Loading photos…</button><button data-back>Back</button></section>
- <section class="player" hidden><canvas class="screen" width="960" height="720" aria-label="Family montage"></canvas>
+ <section class="player" hidden><canvas class="ambience" aria-hidden="true" width="120" height="90"></canvas><canvas class="screen" width="960" height="720" aria-label="Family montage"></canvas>
  <div class="bar"><button data-pause>Pause</button><button data-next>Next ›</button><button data-adjust>Adjust faces</button><button data-audio></button><button data-close>Back</button></div></section>
  <div role="status"></div>`;
+ // Request fullscreen in the family-choice click. Embedded games can still fill their viewport.
+ const root=document.documentElement;
+ const entering=!document.fullscreenElement && document.fullscreenEnabled && root.requestFullscreen
+   ? root.requestFullscreen().then(()=>true,()=>false) : Promise.resolve(false);
  document.body.append(dialog);dialog.showModal();
+ const glow=dialog.querySelector('.ambience').getContext('2d');
  const $=s=>dialog.querySelector(s),btn=k=>$('[data-'+k+']'),note=$('[role=status]');
  const music=new Audio(homeMovieMedia[path+'home.mp3']);music.volume=.52;music.muted=!!o.muted;
  function muteLabel(){btn('audio').textContent=music.muted?'Sound on':'Mute'}
@@ -2115,12 +2127,13 @@ window.homeMovie = function(o={}) {
   function line(str,y,size,color='#fff3dd'){
    c.textAlign='center';c.fillStyle=color;c.font='italic bold '+size+'px Georgia';c.fillText(str,480,y,885)
   }
+  if(j===0||j===8){glow.fillStyle="#400f26";glow.fillRect(0,0,120,90)}
   if(j===0){line('Date Roulette',294,100);line((o.player||'You')+' & '+(o.name||'Wheezy'),402,57);line(o.kids===false?'♥   Just us   ♥':'♥   Our family   ♥',540,32,'#ffb8cb')}
   else if(j===8){
    if(at<4){line('And they lived happily ever after…',325,51);if(at>1.6)line('Somehow.',440,72)}
    else{line('♥',245,65,'#ffb8cb');line('The End',375,110);line('A game by Chloe Engel',490,34)}
   }else{
-   if(last!==j){still=shot(chosen[j-1]);last=j}
+   if(last!==j){still=shot(chosen[j-1]);last=j;glow.drawImage(still,0,0,120,90)}
    const z=reduce?0:at*5;
    c.drawImage(still,-z,-.75*z,960+2*z,720+1.5*z);
    let shade=c.createLinearGradient(0,475,0,720);shade.addColorStop(0,'#260e1900');shade.addColorStop(1,'#200a19ed');c.fillStyle=shade;c.fillRect(0,475,960,245);
@@ -2164,7 +2177,13 @@ window.homeMovie = function(o={}) {
   music.currentTime=clock;start=performance.now()-clock*1000;render(clock)
  };
  btn('close').onclick=btn('back').onclick=()=>dialog.close();
- dialog.onclose=()=>{paused=true;cancelAnimationFrame(frame);music.pause();dialog.remove();o.done?.(music.muted,finished)}
+ dialog.onclose=()=>{
+   paused=true;cancelAnimationFrame(frame);music.pause();dialog.remove();
+   entering.then(owned=>{
+     if(owned && document.fullscreenElement===root) document.exitFullscreen().catch(()=>{});
+   });
+   o.done?.(music.muted,finished)
+ }
 };
 
 /* Photos from Unsplash. https://unsplash.com/license
