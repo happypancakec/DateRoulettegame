@@ -913,14 +913,14 @@ style.textContent += `
 let canResume = false;
 function renderBook() {
   const seen = cast.filter(c => record(c).dates > 0);
-  const won = seen.filter(c => record(c).married).length;
+  const won = seen.filter(c => record(c).married || record(c).earnedRing).length;
   albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + cast.length + " met" + (won ? "  ·  💍 " + won + " earned" : "");
   albumList.replaceChildren();
   for (const c of seen) {
     const row = document.createElement("section");
     const r = record(c);
     row.textContent = c.name + " · " + r.dates + (r.dates === 1 ? " date" : " dates") +
-      (r.married ? " · 🏆 Happily Ever After" : "");
+      (r.married ? " · 🏆 Happily Ever After" : r.divorced ? " · Divorced · 🏆 Happily Ever After" : "");
     if (canResume && c !== person) {
       const resume = document.createElement("button");
       resume.type = "button";
@@ -994,6 +994,8 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
+  familyAnswer=undefined;
+  familyAsked=false;
   clearFeedback();
   clearTimeout(exitTimer);
   cancelTyping?.();
@@ -1090,7 +1092,7 @@ function weddingScene() {
   }
   edit.hidden = false;
   progress.textContent = "💍 Just married!";
-  writeLine("🏆 Achievement unlocked · Happily Ever After\n{player} & {date}\n\n“" + milestones[person.name][2] + "”\n\n♥ Date score " + chemistry + "/100\nTwo more dates until you talk about your future. ",true);
+  writeLine("🏆 Achievement unlocked · Happily Ever After\n{player} & {date}\n\n“" + milestones[person.name][2] + "”\n\n" + dateTotal().label + "\nYou’ll talk about your future on your second married date. ",true);
   resultActions();
   if (!switching) speak(person);
   textBox.focus({preventScroll:true});
@@ -1098,9 +1100,13 @@ function weddingScene() {
 function marry() {
   const r = record(person);
   if (noShow || r.married || round < datesToMarry || switching) return;
+  const existing=otherSpouse(person);
+  if(existing)return divorceBattle(existing,marry);
   if (!credited) { r.dates++; credited = true; }
   dateTools.hidden=true;
   r.married = true;
+  r.earnedRing=true;
+  delete r.divorced;delete r.kids;
   r.weddingDate = r.dates;
   saveBook();
   replies.hidden = true;
@@ -1115,12 +1121,14 @@ function resultActions() {
   renderBook();
   actions();
 
-  if (marriedDates(r)>=2) {
+  if(!earlyExit && typeof familyAnswer==="boolean" && marriedDates(r)>=2){
+    action("▶ Play our movie",()=>launchEnding(person,familyAnswer),true);
+  }else if (marriedDates(r)>=2) {
     action("♥ Our future",()=>askFamily(person),true);
   }
   if(earlyExit)action("Try again with "+person.name,()=>newDate(person));
   else action((r.married ? "Married date" : "Date") + " #" + (r.dates+1) + " with " + person.name, () => newDate(person));
-  action("🎲 Roll someone else", () => newDate());
+  action(r.married?"⚔ Divorce & roll again":"🎲 Roll someone else", () => newDate());
 }
 function familiarFace() {
   setTrack("");
@@ -1148,6 +1156,12 @@ function listPartners() {
   returnTo.append(new Option("Surprise me!", ""));
   for (const c of cast) if (record(c).dates) {
     returnTo.append(new Option(c.name + " · Date #" + (record(c).dates+1),c.file));
+  }
+  const spouse=otherSpouse(null);
+  if(spouse){
+    returnTo.options[0].textContent="Date someone else · Divorce battle";
+    for(const option of returnTo.options)if(option.value===spouse.file)option.textContent="💍 "+spouse.name+" · Married date";
+    returnTo.value=spouse.file;
   }
   returnLabel.hidden = returnTo.options.length === 1;
 }
@@ -1446,6 +1460,12 @@ const episodes = {
 
 let secondMemory = null;
 let chemistry = 0;
+let familyAnswer, familyAsked=false;
+function dateTotal(){
+  const bonus=affection>=100?20:affection>=75?10:0;
+  const total=Math.min(100,chemistry+bonus);
+  return {total, bonus, label:"♥ Date score "+total+"/100"+(bonus?"\n"+chemistry+" base + "+bonus+" affection bonus"+(chemistry+bonus>100?" (max 100)":""):"")};
+}
 // Each outing starts fresh. Only conversational replies change affection.
 let affection = 50, earlyExit = "", exitTimer, cancelTyping;
 const dateTools = document.createElement("aside");
@@ -1611,10 +1631,12 @@ function offerReplies(options) {
       }
       const response = decision ? ["Narrator",reaction] : [person.name,"“"+reaction+"”",null,true];
       if (decision) {
-        const status = decision === "decline" ? "You chose to take things slowly." : round === 2 || round === 3 ? (chemistry >= 70 ? "Sparks flew!" : chemistry >= 45 ? "There’s a little chemistry." : "Well, that was awkward.") : decision === "no" ? "You called it a night." :
-          chemistry >= 70 ? "It’s a match!" : "You’re giving it another shot.";
-        story[story.length-1][1] = "♥ " + chemistry + "/100 with {date}\n" + status +
-          "\n\nYour replies, preferences and the date’s behavior shaped your score.";
+        const score=dateTotal();
+        const status=decision==="decline"?"You chose to take things slowly." :
+          record(person).married ? (score.total>=70?"Still got that spark!":"A quiet night together.") :
+          decision==="no"?"You called it a night." :
+          score.total>=70?"Sparks flew!":score.total>=45?"There’s a little chemistry.":"Well, that was awkward.";
+        story[story.length-1][1]=score.label+"\n"+status;
       }
       story.splice(page+1,0,[answers.player,"“"+line+"”"],response);
       if (decision === "decline") story.splice(page+3,0,[person.name,"“Thank you for telling me. We can take our time.”",null,true]);
@@ -1626,16 +1648,238 @@ function offerReplies(options) {
   replies.querySelector("button").focus({preventScroll:true});
   panel.scrollIntoView({block:"nearest"});
 }
+// Each row has two outings, a private nickname, and a signature attack.
+// On each outing: setup, question, kind reply, response, rude reply, response.
+const households={
+"Alpha Brad":[
+ ["Brad brings your wedding video to {place}. He’s drawn arrows all over the screen.",
+ "Babe, pause it right there. Look at our form on that first dance. You wanna run it back?",
+ "Spot me on the dip, big guy.","Dude, I’ve been training for this since our honeymoon.",
+ "I should’ve married the DJ.","Cool. Cool. I’ll just stretch over here."],
+ ["Brad sets two tiny dumbbells on the table. Both have little bows.",
+ "Hear me out. Couples gym in the garage. Where do we put the car?",
+ "We walk. More leg day.","Bro. I married a tactical genius.",
+ "You’re the reason we can’t have nice things.","I thought you liked the squat rack in the shower."],
+ "my swolemate","Joint membership fees"],
+"The Angel":[
+ ["A halo rolls across the table. A sock dangles from it.",
+ "BELOVED. I washed our whites with my wings. Are your shirts supposed to sing?",
+ "Only in the shower. Teach them harmony.","At last. A choir small enough for our apartment.",
+ "Living with you is a nightmare.","I shall inform the socks."],
+ ["The Angel unfolds a seating chart that spills onto the floor.",
+ "My family wants to visit for the holidays. Can we seat nine thousand at our table?",
+ "We’ll borrow a leaf from the neighbors.","I knew I chose wisely when I chose you.",
+ "I hate every single one of your relatives.","Even the little wheel with the glasses?"], "light of my many eyes","Divine intervention"],
+"Camille":[
+ ["Camille slides a key across the table. It’s covered in flour.",
+ "Mon amour, I signed ze lease. Our little bakery! What shall we call it?",
+ "Till Dough Us Part.","Ah! Our wedding vows, but with butter. Magnifique.",
+ "A financial mistake. Like our wedding.","Zis is why I asked for a pencil."],
+ ["Your anniversary portrait is facing the wall. Camille has paint on his chin.",
+ "Chéri, I painted you from memory. Do you mind zat I gave you three hands?",
+ "One to hold yours, two for pastries.","Voilà. You understand my art.",
+ "Please give up painting forever.","I shall turn it around again."],"mon petit chou","Weaponized baguette"],
+"Horse":[
+ ["Horse has dedicated his new book to you. The dedication is eleven pages long.",
+ "My editor says our vows aren’t relevant to a murder mystery. Thoughts?",
+ "Put them in the killer’s diary.","Darling. You’ve just earned a coauthor credit.",
+ "I didn’t even like them at our wedding.","I see. That cuts deeper than chapter nine."],
+ ["Horse has circled a listing for a two-bedroom barn.",
+ "One room for us, one for my manuscripts. Can you picture us growing old there?",
+ "I’m already picking out curtains.","I was hoping you’d say that. I’ve put down a deposit in oats.",
+ "I’d rather live in a ditch.","I will uncircle it."],"my favorite reader","Hardcover barrage"],
+"Mr. Booger":[
+ ["A potato in a veil sits between you. Mister looks nervous.",
+ "Darling, our wedding cake has sprouted. Do we raise it as a potato or as a cake?",
+ "Let it decide when it’s older.","Genius. I’ll enroll it in night school. It has so many eyes.",
+ "Marrying you was a clerical error.","The clerk was a radish. I’ll speak to him."],
+ ["Your spouse hands you a tiny eviction notice signed by a pigeon.",
+ "Our fridge has declared independence. Should we invade or send the good cheese?",
+ "Send the cheese in a little car.","HONK HONK! Diplomacy! Oh crumbs, he’s defected.",
+ "I wish you came with an off switch.","I do. It’s in the fridge."],"my legally binding ravioli","Notarized spaghetti"],
+"Murray the Moth":[
+ ["Murray has wrapped your bedside lamp in a little anniversary bow.",
+ "I know I used to spend all night staring at her. Should we retire her to the guest room?",
+ "Let’s pick a nightlight together.","Something dim. I want to be able to look at you.",
+ "You’re a pest. So is she.","I’ll turn her off."],
+ ["Murray gives you the sweater you wore on your honeymoon. It’s full of holes.",
+ "Hold it up to the light. Do you recognize the pattern?",
+ "Our wedding constellation!","I practiced on six perfectly good scarves.",
+ "All I see is damage.","I’ll get my sewing kit."],"my porch light","High beams"],
+"Truck":[
+ ["Truck’s dashboard lights up. The GPS reads HONEYMOON ROUTE.",
+ "I saved every stop from our first road trip as newlyweds. Where to first?",
+ "That diner where you proposed a second time.","Recalculating. Avoiding tolls. Feeling things.",
+ "Anywhere you can’t follow me.","Route unavailable. Thankfully."],
+ ["Your spouse has brought a glossy brochure for a double garage.",
+ "Two bays. Heated floors. Room for your stuff. Should we make an offer?",
+ "Only if we get matching mailboxes.","My hazards are blinking. That means yes.",
+ "I’m getting tired of living with a vehicle.","I’ll idle outside."],"my favorite passenger","Custody of the aux cord"],
+"Wheezy":[
+ ["Wheezy drops your wedding shoe in your lap. It squeaks now.",
+ "Mrrrf! Remember this? I buried it on our honeymoon. Wanna see where I hid the other one?",
+ "Show me, sweet girl!","WOOF! Follow me! …Actually, carry me. It’s uphill.",
+ "Bad dog. You ruin everything.","Hrrmph. I was saving it for our anniversary."],
+ ["Wheezy presents a diagram of your bed. You’ve been allotted one corner.",
+ "Babe. Sniff. You keep stealing my pillow. Can we renegotiate?",
+ "You can sleep on my chest.","Awoooo! Deal. Don’t breathe all bouncy this time.",
+ "You’re sleeping outside from now on.","Grrrr. Enjoy your cold feet."],"my favorite human","Squeaky toy ambush"],
+"Edward Cullen":[
+ ["Edward unfolds a letter sealed in black wax. It’s your grocery list.",
+ "You wrote ‘until we run out’ beside the coffee. Do you ever wish our vows had an expiration date?",
+ "I’d marry you again every morning.","Then let the sun rise. For once, I’m impatient to see it.",
+ "Mostly I wish I’d kept the receipt.","How swiftly you turn eternity into a prison."],
+ ["Edward has brought a single rose for every year he hopes to spend with you. The florist is still unloading.",
+ "I booked our anniversary dinner a century in advance. Is that presumptuous?",
+ "Only if you forgot my window seat.","I bought the building. The window is yours.",
+ "A century with you sounds unbearable.","Then I shall cancel. All one hundred reservations."],"my eternity","A century of receipts"]
+};
+function marriedStory(say,narrate){
+  const data=households[person.name],n=marriedDates(record(person));
+  const [intro,q,kind,warm,cold,hurt]=data[n%2];
+  const [prompt,yes,good,no,bad]=[
+    ["I saved our last bite of {meal}. Still want to split everything fifty-fifty?","You take the bigger half.","That’s why I married you.","I wish we’d split up instead.","I was talking about dinner."],
+    ["Remember when we tried {plan} on our honeymoon? Should we give it another shot?","Yes, but this time we take pictures.","I’ll put them beside our wedding photo.","I’d rather forget our honeymoon.","I still have the tickets."],
+    ["We’ve got the house to ourselves tomorrow. What’s the plan?","Our wedding playlist and a slow dance.","I still remember every step.","A day without you, hopefully.","I’ll make other plans."],
+    ["If we renewed our vows, what would you add?","I promise to save you the warm side of the blanket.","Put that in writing, sweetheart.","A much shorter contract.","I see you’ve given this some thought."]
+  ][n%4];
+  chemistry=50;
+  return [narrate("Married date #"+(n+1)+" · {place}\n"+intro),
+    say("Hey, "+data[2]+". "+q,[[kind,warm,15],[cold,hurt,-15]]),
+    narrate("Your wedding rings touch as you both reach for the last bite of {meal}."),
+    say(prompt,[ [yes,good,15],[no,bad,-15] ]),
+    ...(n>=1 && typeof record(person).kids!=="boolean" ?
+      [["Narrator","{date} reaches for your hand. There’s something on their mind.",null,false,"family"]] : []),
+    say("Ready to head home, "+data[2]+"?",[
+     ["Let’s take the long way.","You take the scenic route home, hand in hand.",0,"yes"],
+     ["Let’s stay a little longer.","You order dessert for two. The waiter brings one spoon.",0,"yes"]]),
+    ["Date results",""]];
+}
+function otherSpouse(target){
+  return cast.find(c=>c!==target && record(c).married);
+}
+style.textContent+=`
+#familyChoice::backdrop{background:#260b2026}
+#drMatch .cards{grid-template-columns:repeat(4,1fr);gap:7px}
+#drMatch .cards button{height:clamp(42px,10dvh,84px);font-size:clamp(22px,6vw,36px);padding:1px}
+#drMatch .cards .turned,#drMatch .cards .paired{color:#ac144b}
+#drMatch .cards button:disabled{opacity:1}
+#drDuel::backdrop{background:#13091be8;backdrop-filter:blur(6px)}
+#drDuel{margin:auto;width:min(94vw,550px);max-height:95dvh;box-sizing:border-box;padding:clamp(14px,3vw,26px);background:radial-gradient(ellipse at top,#84274b,#231228 70%);text-align:center;color:#fff3e4;border:2px solid #f6a3aa;border-radius:26px;box-shadow:0 12px 65px #090611;font:16px/1.35 system-ui}
+#drDuel h2{margin:4px auto 12px;font:italic bold clamp(26px,6vw,42px) Georgia;color:#fff1dc}
+#drDuel p{margin:12px auto;max-width:40ch}
+#drDuel small{display:block;font:bold 12px system-ui;text-transform:uppercase;letter-spacing:3px;color:#ffb5bd}
+#drDuel .boss{margin:12px auto;display:grid;place-items:center;height:clamp(72px,22dvh,170px);aspect-ratio:1;border:3px solid #ffd197;border-radius:50%;overflow:hidden;background:repeating-conic-gradient(#f56c7c 0deg 12deg,#ca325b 12deg 24deg);font-size:56px}
+#drDuel .boss img{width:100%;height:100%;object-fit:contain;min-height:0;display:block}
+#drDuel button{background:#fff1e4;color:#8c1340;border:2px solid #ffb2bd;box-shadow:0 4px #a22855;border-radius:18px;font:bold 15px system-ui;cursor:pointer;margin:6px;padding:10px 16px;width:auto}
+#drDuel button:hover,#drDuel button:focus-visible{background:#ffe0a3;outline:2px solid #fbd295}
+#drDuel .lanes{display:flex;gap:8px;margin:12px 0}
+#drDuel .lanes button{flex:1;margin:0;padding:15px 2px;background:#801e42;color:white;border-color:#ee7498;white-space:pre-line}
+#drDuel .lanes .safe{background:#ffe59d;color:#491638;border-color:white}
+#drDuel .lanes button:disabled{opacity:.6}
+#drDuel .clock{height:9px;border-radius:20px;background:#13091b;overflow:hidden}
+#drDuel .clock i{display:block;background:#ffce91;height:100%;transform-origin:left}
+#drDuel .hp{display:flex;justify-content:space-between;font:bold 16px system-ui;color:#ffda9a}
+#drDuel .hit{font-weight:bold;min-height:1.5em}
+@media(max-height:520px){#drDuel .boss{display:none}#drDuel p{margin:5px auto}}
+`;
+function divorceBattle(spouse,proceed){
+ if(document.querySelector("#drDuel"))return;
+ const d=node("dialog",document.body);d.id="drDuel";d.setAttribute("aria-label","Divorce court");
+ let phase="intro",hp,boss,timer,goal,deadline,active=false;
+ const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const r=record(spouse),signature=households[spouse.name][3];
+ stopVoice();
+ const tag=node("small",d,"Divorce court • Boss battle");
+ const title=node("h2",d,spouse.name);
+ const portraitBox=node("div",d);portraitBox.className="boss";
+ const pic=node("img",portraitBox);pic.alt=spouse.name;
+ const files=[spouse.file];if(spouse.file==="edward.webp")files.push("edwardfromtwilight.png");
+ const paths=files.flatMap(f=>["assets/characters/","characters/",""].map(p=>p+encodeURIComponent(f)));
+ pic.onerror=()=>{if(paths.length)pic.src=paths.shift();else portraitBox.textContent=spouse.icon};
+ pic.src=paths.shift();
+ const field=node("div",d);
+ function buttonFor(label,fn){const b=node("button",field,label);b.onclick=fn;return b}
+ function close(){clearTimeout(timer);active=false;d.close();d.remove()}
+ function outcome(win){
+  phase=win?"won":"dead";active=false;clearTimeout(timer);
+  field.replaceChildren();
+  title.textContent=win?"Divorce granted!":"You died.";
+  tag.textContent=win?"Case closed":"Game over";
+  portraitBox.textContent=win?"📜":"💀";
+  if(win){
+   r.married=false;r.earnedRing=true;r.divorced=true;
+   delete r.weddingDate;delete r.kids;
+   saveBook();listPartners();
+   node("p",field,"You survived "+signature+". Your marriage to "+spouse.name+" is over. You kept your achievement.");
+   buttonFor("Continue to my date",()=>{close();proceed()}).focus();
+  }else{
+   node("p",field,spouse.name+" defeated you with "+signature+". The divorce papers remain unsigned.");
+   buttonFor("Retry battle",fight).focus();
+   buttonFor("Main menu",()=>{close();returnToTitle()});
+  }
+ }
+ function fight(){
+  phase="fight";hp=3;boss=8;
+  title.textContent=spouse.name;
+  portraitBox.replaceChildren();
+  if(pic.naturalWidth || !pic.complete)portraitBox.append(pic);else portraitBox.textContent=spouse.icon;
+  field.replaceChildren();
+  const stats=node("div",field);stats.className="hp";
+  const you=node("span",stats),them=node("span",stats);
+  const status=node("p",field,"Get ready…");status.className="hit";status.setAttribute("role","status");
+  const rail=node("div",field);rail.className="clock";
+  const bar=node("i",rail);
+  const lanes=node("div",field);lanes.className="lanes";
+  const buttons=[0,1,2].map(i=>{
+   const b=node("button",lanes,String(i+1));b.disabled=true;
+   b.onclick=()=>strike(i);return b;
+  });
+  function draw(){you.textContent="You  "+"♥".repeat(hp)+"♡".repeat(3-hp);them.textContent="Boss  "+boss+" / 8"}
+  function strike(i){
+   if(!active||phase!=="fight")return;
+   active=false;clearTimeout(timer);
+   const hit=i===goal&&performance.now()<=deadline;
+   if(hit)boss--;else hp--;
+   draw();
+   status.textContent=hit?(boss===4?"Enraged! Attacks speed up.":"Counter! −1 boss HP"):i<0?"Too slow! −1 HP":"Hit! −1 HP";
+   buttons.forEach(b=>b.disabled=true);
+   if(!reduced)(hit?portraitBox:stats).animate([0,-8,6,-4,0].map(x=>({transform:"translateX("+x+"px)"})),240);
+   timer=setTimeout(()=>{if(!hp||!boss)outcome(!boss);else attack()},530);
+  }
+  function attack(){
+   goal=Math.floor(Math.random()*3);
+   const ms=(boss>4?1650:1100)+(reduced?500:0);
+   status.textContent=signature+"! Block "+(goal+1);
+   buttons.forEach((b,i)=>{b.disabled=false;b.classList.toggle("safe",i===goal);b.textContent=(i+1)+"\n"+(i===goal?"◆ BLOCK":"×")});
+   bar.getAnimations?.().forEach(a=>a.cancel());
+   bar.animate?.([{transform:"scaleX(1)"},{transform:"scaleX(0)"}],{duration:ms,fill:"forwards"});
+   active=true;deadline=performance.now()+ms;timer=setTimeout(()=>strike(-1),ms);
+  }
+  d.onkeydown=e=>{if(!e.repeat&&/^[123]$/.test(e.key)){e.preventDefault();strike(Number(e.key)-1)}};
+  draw();timer=setTimeout(attack,800);
+ }
+ node("p",field,"You’re married to "+spouse.name+". To date someone else, win a divorce first.");
+ node("p",field,"Tap the gold BLOCK button or press its number (1–3). Each block hits back. Land 8 counters before 3 misses or you die.");
+ buttonFor("Fight for divorce",fight);
+ buttonFor("Stay married",close);
+ d.oncancel=e=>{e.preventDefault();if(phase==="intro")close()};
+ d.showModal();
+}
+
 let person, story;
 function newDate(chosen = requested, keepPlace = false) {
   requested = null;
+  const eligible=cast.filter(c=>c!==person&&!record(c).married);
+  const target=chosen || eligible[Math.floor(Math.random()*eligible.length)] || person || cast[0];
+  const spouse=otherSpouse(target);
+  if(spouse)return divorceBattle(spouse,()=>newDate(target,keepPlace));
   resetExtras();
   secondMemory = null;
   page = 0;
   credited = noShow = wedding = false;
   const lastPlace = rolled.place;
-  const options = cast.filter(c => c !== person);
-  person = chosen || options[Math.floor(Math.random()*options.length)];
+  person=target;
   for (const [key, list] of Object.entries(lists)) {
     rolled[key] = list[Math.floor(Math.random()*list.length)];
   }
@@ -1695,7 +1939,9 @@ function newDate(chosen = requested, keepPlace = false) {
     ]),
     ["Date results",""]
   ];
-  if (round === 2 || round === 3) {
+  if(record(person).married){
+    story=marriedStory(say,narrate);
+  } else if (round === 2 || round === 3) {
     const scene = episodes[person.name][round - 2];
     const [invite, yes, happy, no, leave] = scene.close;
     const callback = scene.memory?.[record(person).memory];
@@ -1782,11 +2028,14 @@ function proposalMatch(options){
   box.id='drMatch';
   box.setAttribute('aria-label','Perfect match');
   node('h2',box,'Perfect match');
-  node('p',box,'Find all three pairs to open the ring box.');
+  node('p',box,'Find 8 pairs in 15 turns to say yes. Two flips use one turn.');
   const board=node('div',box);board.className='cards';
-  const info=node('p',box,'0 of 3 pairs');info.setAttribute('role','status');
-  const skip=node('button',box,'Skip to my answer');
-  const deck=['💍','💌','🌹','💍','💌','🌹'];
+  const info=node('p',box,'0 / 8 pairs · 15 turns');info.setAttribute('role','status');
+  const skip=node('button',box,'Give my answer');skip.hidden=true;skip.style.display="none";
+  const decline=node('button',box,'No, I’m not ready.');
+  const symbols=['💍','💌','🌹','🍓','🧸','🎀','🍒','🗝️'];
+  const deck=[...symbols,...symbols];
+  let turns=15;
   for(let i=deck.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [deck[i],deck[j]]=[deck[j],deck[i]];
@@ -1801,8 +2050,27 @@ function proposalMatch(options){
   const quit=node("button",box,"End date");
   quit.className="leaveNow";
   quit.onclick=()=>{endByChoice();if(!box.isConnected)clearTimeout(timeout)};
-  skip.onclick=finish;
-  box.oncancel=e=>{e.preventDefault();finish()};
+  skip.onclick=()=>{if(pairs===8)finish()};
+  decline.onclick=()=>{
+    finish();
+    [...replies.children].find(b=>b.textContent===options.find(a=>a[3]==="decline")[0]).click();
+  };
+  box.oncancel=e=>e.preventDefault();
+  function update(){
+    info.textContent=pairs+" / 8 pairs · "+turns+" turns left";
+    if(pairs===8 || turns===0){
+      locked=true;skip.hidden=false;skip.style.display="inline-block";
+      skip.className="ready";
+      if(pairs===8){
+        info.textContent="💍 The ring box opens…";decline.hidden=true;decline.style.display="none";
+      }else{
+        info.textContent="Out of turns! The ring box is still locked.";
+        skip.textContent="Shuffle & retry";
+        skip.onclick=()=>{box.close();box.remove();proposalMatch(options)};
+      }
+      skip.focus();
+    }
+  }
   const cards=deck.map((symbol,i)=>{
     const card=node('button',board,'♥');
     function cover(){
@@ -1821,15 +2089,10 @@ function proposalMatch(options){
       first=null;
       if(matched){
         for(const c of [other.card,card]){c.disabled=true;c.className='paired'}
-        pairs++;
-        info.textContent=pairs+' of 3 pairs ♥';
-        if(pairs===3){
-          info.textContent='💍 The ring box opens…';
-          skip.textContent='Give my answer';skip.className='ready';skip.focus();
-        }
+        pairs++;turns--;update();
       }else{
-        locked=true;info.textContent='Try again ♥';
-        timeout=setTimeout(()=>{other.cover();cover();locked=false;info.textContent=pairs+' of 3 pairs'},750);
+        locked=true;turns--;info.textContent="Miss · "+turns+" turns left";
+        timeout=setTimeout(()=>{other.cover();cover();locked=false;update()},670);
       }
     };
     return {card,cover}
@@ -1940,6 +2203,11 @@ function writeLine(line, last) {
 textBox.onclick = () => { if (!switching && finishLine) finishLine(); };
 function showPage() {
   if(!noShow && page===story.length-1 && !game.classList.contains('dateOver'))return walkOff();
+  if(story[page][4]==="family" && !familyAsked){
+    familyAsked=true;
+    askFamily(person,true);
+    return;
+  }
   button.hidden = false;
   replies.hidden = true;
   const [speaker,line,,spoken] = story[page];
@@ -1956,6 +2224,7 @@ function showPage() {
     if (!credited) {
       if (round === 2 && secondMemory !== null) r.memory = secondMemory;
       r.dates++;
+      if(r.married && typeof familyAnswer==="boolean")r.kids=familyAnswer;
       credited = true;
       saveBook();
     }
@@ -1973,8 +2242,7 @@ function showPage() {
   };
   if (last) {
     resultActions();
-    const spouse=record(person);
-    if (!earlyExit && !noShow && marriedDates(spouse)>=2 && typeof spouse.kids!=="boolean") askFamily(person);
+
   }
   if ((replies.hidden || last) && !document.querySelector("dialog[open]")) textBox.focus({preventScroll:true});
   if (last || !page) game.scrollIntoView({block:"start"});
@@ -2076,14 +2344,19 @@ const familyLines = {
   "Mr. Booger":"I left a blank page in the album for first steps. We could also use it for vacation photos. Do you want kids?",
   "Edward Cullen":"For once, I’d rather ask than read your mind. Would you like to have children with me?"
 };
-function askFamily(c) {
-  if (!c || marriedDates(record(c))<2) return;
+function askFamily(c,during=false) {
+  if (!c || marriedDates(record(c))<(during?1:2)) return;
   if (switching || document.querySelector('#familyChoice,#drMovie')) return;
   stopVoice();
   const q=document.createElement('dialog');
   q.id='familyChoice';
   q.style.cssText='margin:auto;position:fixed;inset:0;width:min(90vw,530px);box-sizing:border-box;background:#fff8f0;color:#651534;padding:24px;text-align:center;border:3px solid #df719a;border-radius:24px;box-shadow:0 0 0 100vmax #20081999;font:20px/1.45 Georgia';
-  const tag=node('small',q,'♥ Two dates into married life');
+  if(during){
+    q.style.cssText+=';margin:auto auto 3dvh;max-height:90dvh;padding:14px 20px;font-size:clamp(16px,2.3vh,20px);box-shadow:0 5px 25px #27091666';
+    q.setAttribute('aria-label','A question from '+c.name);
+    button.hidden=true;
+  }
+  const tag=node('small',q,'♥ Our future together');
   tag.style.font='bold 14px system-ui';
   node('h2',q,c.name).style.margin='12px auto';
   node('p',q,'“'+familyLines[c.name]+'”');
@@ -2093,6 +2366,7 @@ function askFamily(c) {
     b.style.cssText='display:block;width:100%;margin:10px auto;padding:14px;border:2px solid #ab194c;border-radius:22px;background:#ab194c;color:white;font:bold 16px system-ui;cursor:pointer';
     if (!kids) { b.style.background='#ffebf1'; b.style.color='#8e1346'; }
     b.onclick=()=>{
+      if(during){familyAnswer=kids;q.close();return}
       q.close(); q.remove();
       if(marriedDates(record(c))<2)return;
       record(c).kids=kids; saveBook()
@@ -2104,7 +2378,16 @@ function askFamily(c) {
   const later=node('button',q,'Ask me later');
   later.type='button';later.style.cssText='background:none;color:#80133e;font:15px system-ui;border:0;text-decoration:underline;box-shadow:none;cursor:pointer';
   later.onclick=()=>q.close();
-  q.onclose=()=>{stopVoice();q.remove()};
+  q.onclose=()=>{
+    stopVoice();q.remove();
+    if(during && c===person && story[page]?.[4]==="family"){
+      const response=familyAnswer===true?"You squeeze hands and start trading baby names.":
+        familyAnswer===false?"You lean into each other, dreaming up adventures for two.":
+        "You agree to talk about it another night.";
+      story[page]=["Narrator",response];
+      showPage();
+    }
+  };
   document.body.append(q);q.showModal();speak(c);
 }
 function launchEnding(c,kids) {
@@ -2128,7 +2411,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v3.5");
+const releaseBadge = node("small",game,"♥ Date Roulette · v3.7");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
