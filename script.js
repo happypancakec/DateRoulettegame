@@ -39,6 +39,9 @@ let track = "";
 let muted = false;
 // One voice clip per spoken line. Keep the background track running underneath.
 const voices = {
+  "Murraythemoth.png": "murrythemothtalking.mp3",
+  "edward.webp": "edwardtalking.mp3",
+  "mr.booger 2.png": ["mr.boogertalking1.mp3", "mr.boogertalking2.mp3", "mr.boogertalking3.mp3"],
   "frenchperson.png": "frenchguyspeaking.mp3",
   "wheezy.png": "wheezysnort.mp3",
   "truck.png": "truck.mp3",
@@ -58,10 +61,23 @@ function stopVoice() {
   voice = null;
   updateMusicButton();
 }
+// Draw each recording once, avoiding a repeat across the shuffle boundary.
+const voiceBags = new Map();
+function nextRecording(key, files) {
+  if (!Array.isArray(files)) return files;
+  if (!voiceBags.has(key)) voiceBags.set(key, {remaining: [], last: null});
+  const bag = voiceBags.get(key);
+  if (!bag.remaining.length) bag.remaining = files.slice();
+  const choices = bag.remaining.filter(file => file !== bag.last);
+  const pick = choices[Math.floor(Math.random() * choices.length)] || bag.remaining[0];
+  bag.remaining.splice(bag.remaining.indexOf(pick), 1);
+  bag.last = pick;
+  return pick;
+}
 function speak(character) {
   stopVoice();
-  const file = voices[character.file];
-  if (muted || !file) return;
+  if (muted || !voices[character.file]) return;
+  const file = nextRecording(character.file, voices[character.file]);
   const clip = new Audio();
   voice = clip;
   clip.volume = 0.75;
@@ -3076,7 +3092,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v4.2");
+const releaseBadge = node("small",game,"♥ Date Roulette · v4.3");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
