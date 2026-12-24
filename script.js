@@ -1,4 +1,4 @@
-﻿// Date Roulette • Paste this entire file into script.js.
+// Date Roulette • Paste this entire file into script.js.
 // Each row is [story key, question, example].
 const questions = [
   ["player", "What should your date call you?", "Chloe"],
@@ -469,6 +469,7 @@ function enterStage() {
   entrance = actor.animate(frames, {duration: truck ? 950 : 1250, easing:"linear"});
 }
 function portraitReady() {
+  if(game.classList.contains("dateOver"))return;
   readyToEnter = true;
   enterStage();
 }
@@ -912,7 +913,7 @@ let canResume = false;
 function renderBook() {
   const seen = cast.filter(c => record(c).dates > 0);
   const won = seen.filter(c => record(c).married).length;
-  albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + cast.length + " met  ·  💍 " + won + " earned";
+  albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + cast.length + " met" + (won ? "  ·  💍 " + won + " earned" : "");
   albumList.replaceChildren();
   for (const c of seen) {
     const row = document.createElement("section");
@@ -992,6 +993,8 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
+  game.classList.remove('dateOver');
+  replies.replaceChildren();
   stopVoice();
   leaveWedding();
   canResume = false;
@@ -1571,7 +1574,7 @@ function newDate(chosen = requested, keepPlace = false) {
   const proposing = round >= datesToMarry && !record(person).married;
   if (proposing) {
     story.splice(-2,1,
-      narrate("{date} reaches across the table. A small velvet box opens in the candlelight."),
+      narrate("{date} reaches across the table. A small velvet box slides into view."),
       ask(proposals[person.name], [
         ["Yes, I’ll marry you!", "", 0, "marry"],
         ["No, I’m not ready.", "{date} closes the box and takes your hand.", 0, "decline"]
@@ -1589,6 +1592,125 @@ function newDate(chosen = requested, keepPlace = false) {
   showPage();
 }
 // Reserve the whole paragraph first so the Next button stays in place.
+// Proposal interlude. The player's answer is always their own.
+style.textContent += `
+#drMatch::backdrop {background:#260b20ac;backdrop-filter:blur(4px)}
+#drMatch {width:min(92vw,448px);max-height:93dvh;margin:auto;padding:clamp(14px,4vw,25px);
+ border:3px solid #fff9f4;border-radius:26px;text-align:center;color:#6b1438;background:#fff7ef;
+ box-shadow:0 0 0 3px #b93260,0 14px 40px #2f0a2080;font:16px/1.4 system-ui}
+#drMatch h2 {font:bold italic 34px Georgia;color:#aa1549;margin:0 0 6px}
+#drMatch p {margin:6px auto 12px}
+#drMatch .cards {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px auto}
+#drMatch button {cursor:pointer;color:#89123d;font:bold 15px system-ui;background:none;border:none;padding:8px;border-radius:14px}
+#drMatch .cards button {background:repeating-linear-gradient(45deg,#b51c50 0 9px,#c72b5d 9px 18px);
+ border:2px solid #9e1241;box-shadow:inset 0 0 0 4px #fff0d5,0 4px #77183b;
+ color:#fff1e0;font:clamp(29px,7vw,44px) Georgia;height:clamp(60px,14vh,115px)}
+#drMatch .cards .turned {background:white}
+#drMatch .cards .paired {background:#ffdeea;border-color:#d38842;box-shadow:0 2px #c8905e;opacity:1;cursor:default}
+#drMatch button:focus-visible {outline:3px solid #53214d;outline-offset:3px}
+#drMatch .ready {background:#a81a4c;color:white;padding:12px 24px;border-radius:24px}
+#game.vn.dateOver {justify-content:center;padding:36px 0}
+#game.vn.dateOver::after {background:radial-gradient(ellipse at center,#48172f,#100911 76%)}
+#game.vn.dateOver .stage {display:none}
+`;
+function proposalMatch(options){
+  stopVoice();
+  replies.hidden=button.hidden=true;
+  const box=node('dialog',document.body);
+  box.id='drMatch';
+  box.setAttribute('aria-label','Perfect match');
+  node('h2',box,'Perfect match');
+  node('p',box,'Find all three pairs to open the ring box.');
+  const board=node('div',box);board.className='cards';
+  const info=node('p',box,'0 of 3 pairs');info.setAttribute('role','status');
+  const skip=node('button',box,'Skip to my answer');
+  const deck=['💍','💌','🌹','💍','💌','🌹'];
+  for(let i=deck.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [deck[i],deck[j]]=[deck[j],deck[i]];
+  }
+  let first=null,locked=false,pairs=0,timeout;
+  function finish(){
+    if(!box.isConnected)return;
+    clearTimeout(timeout);
+    box.close();box.remove();
+    offerReplies(options);
+  }
+  skip.onclick=finish;
+  box.oncancel=e=>{e.preventDefault();finish()};
+  const cards=deck.map((symbol,i)=>{
+    const card=node('button',board,'♥');
+    function cover(){
+      card.className='';card.textContent='♥';
+      card.setAttribute('aria-label','Card '+(i+1)+', face down');
+    }
+    cover();
+    card.onclick=()=>{
+      if(locked || card.disabled || first===i)return;
+      card.className='turned';card.textContent=symbol;
+      card.setAttribute('aria-label','Card '+(i+1)+' '+symbol);
+      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        card.animate?.([{transform:'rotateY(80deg)'},{transform:'rotateY(0)'}],{duration:180});
+      if(first===null){first=i;return}
+      const other=cards[first],matched=deck[first]===symbol;
+      first=null;
+      if(matched){
+        for(const c of [other.card,card]){c.disabled=true;c.className='paired'}
+        pairs++;
+        info.textContent=pairs+' of 3 pairs ♥';
+        if(pairs===3){
+          info.textContent='💍 The ring box opens…';
+          skip.textContent='Give my answer';skip.className='ready';skip.focus();
+        }
+      }else{
+        locked=true;info.textContent='Try again ♥';
+        timeout=setTimeout(()=>{other.cover();cover();locked=false;info.textContent=pairs+' of 3 pairs'},750);
+      }
+    };
+    return {card,cover}
+  });
+  box.showModal();
+}
+
+// Run once at the end of an attended date. No-show dates have nobody to animate.
+async function walkOff(){
+  switching=true;
+  stopVoice();setTrack('');
+  entrance?.cancel();
+  readyToEnter=false;
+  button.disabled=true;
+  const shade=document.createElement('div');
+  shade.setAttribute('aria-hidden','true');
+  shade.style.cssText='position:fixed;inset:0;background:black;opacity:0;z-index:11000';
+  const animate=actor.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const truck=person.file==='truck.png';
+  try{
+    if(animate){
+      stage.scrollIntoView({block:'start',behavior:'instant'});
+      document.body.append(shade);
+      const steps=Array.from({length:11},(_,i)=>{
+        const lift=truck||i%2===0?0:-10;
+        const lean=truck?0:Math.sin(i*Math.PI/2)*2;
+        return {transform:'translate('+i*11+'vw,'+lift+'px) rotate('+lean+'deg)'};
+      });
+      await actor.animate(steps,{duration:truck?860:1150,easing:'ease-in'}).finished.catch(()=>{});
+      actor.style.visibility='hidden';
+      shade.style.opacity=1;
+      await shade.animate([{opacity:0},{opacity:1}],300).finished.catch(()=>{});
+      await new Promise(done=>setTimeout(done,230));
+    }
+  }finally{
+    button.disabled=false;
+    actor.style.visibility='hidden';
+    game.classList.add('dateOver');
+    switching=false;
+    try{
+      showPage();
+      if(animate) await shade.animate([{opacity:1},{opacity:0}],340).finished.catch(()=>{});
+    }finally{shade.remove()}
+  }
+}
+
 let finishLine = null;
 let queuedLine = null;
 const segmenter = typeof Intl.Segmenter === "function"
@@ -1620,7 +1742,11 @@ function writeLine(line, last) {
     while (i < letters.length) letters[i++].style.visibility = "visible";
     button.textContent = last ? "Spin again!" : "Next ♥";
     finishLine = null;
-    if (story[page][2]) offerReplies(story[page][2]);
+    if(!last && story[page]?.[2]){
+      const choices=story[page][2];
+      if(choices.some(a=>a[3]==='marry'))proposalMatch(choices);
+      else offerReplies(choices);
+    }
   }
   if (last || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     reveal();
@@ -1639,6 +1765,7 @@ function writeLine(line, last) {
 }
 textBox.onclick = () => { if (!switching && finishLine) finishLine(); };
 function showPage() {
+  if(!noShow && page===story.length-1 && !game.classList.contains('dateOver'))return walkOff();
   button.hidden = false;
   replies.hidden = true;
   const [speaker,line,,spoken] = story[page];
@@ -1675,8 +1802,8 @@ function showPage() {
     const spouse=record(person);
     if (!noShow && marriedDates(spouse)>=2 && typeof spouse.kids!=="boolean") askFamily(person);
   }
-  if (replies.hidden || last) textBox.focus({preventScroll:true});
-  if (!page) game.scrollIntoView({block:"start"});
+  if ((replies.hidden || last) && !document.querySelector("dialog[open]")) textBox.focus({preventScroll:true});
+  if (last || !page) game.scrollIntoView({block:"start"});
   else panel.scrollIntoView({block:"nearest"});
 }
 // Screen transitions. Only the questionnaire and date reveal use these.
@@ -1731,10 +1858,33 @@ form.addEventListener("submit", event => {
   requested = cast.find(c => c.file === returnTo.value);
   transition(newDate);
 });
-button.onclick = event => {
+function openQuestions(event) {
   event.preventDefault();
   transition(showQuestions);
-};
+}
+button.onclick = openQuestions;
+
+function returnToTitle() {
+  resetExtras();
+  stopCamera();
+  game.classList.remove("playing", "vn");
+  game.style.removeProperty("--scene");
+  form.hidden = stage.hidden = progress.hidden = edit.hidden = true;
+  textBox.removeAttribute("aria-label");
+  textBox.textContent = "Ready to meet your date?";
+  button.removeAttribute("form");
+  button.type = "button";
+  button.textContent = "Go on a Date!";
+  button.disabled = false;
+  button.onclick = openQuestions;
+  person = requested = secondMemory = null;
+  story = [];
+  page = 0;
+  credited = noShow = wedding = false;
+  setTrack("maintheme.mp3");
+  window.scrollTo(0,0);
+  button.focus({preventScroll:true});
+}
 edit.onclick = () => transition(showQuestions);
 // Wedding dates belong to each spouse. Older saves didn't record the wedding date,
 // so assume the earliest possible wedding for those records only.
@@ -1752,13 +1902,14 @@ const familyLines = {
   "Mr. Booger":"I left a blank page in the album for first steps. We could also use it for vacation photos. Do you want kids?",
   "Edward Cullen":"For once, I’d rather ask than read your mind. Would you like to have children with me?"
 };
-function askFamily(c,previewOnly=false) {
+function askFamily(c) {
+  if (!c || marriedDates(record(c))<2) return;
   if (switching || document.querySelector('#familyChoice,#drMovie')) return;
   stopVoice();
   const q=document.createElement('dialog');
   q.id='familyChoice';
   q.style.cssText='margin:auto;position:fixed;inset:0;width:min(90vw,530px);box-sizing:border-box;background:#fff8f0;color:#651534;padding:24px;text-align:center;border:3px solid #df719a;border-radius:24px;box-shadow:0 0 0 100vmax #20081999;font:20px/1.45 Georgia';
-  const tag=node('small',q,previewOnly?'♥ Ending preview · progress stays the same':'♥ Two dates into married life');
+  const tag=node('small',q,'♥ Two dates into married life');
   tag.style.font='bold 14px system-ui';
   node('h2',q,c.name).style.margin='12px auto';
   node('p',q,'“'+familyLines[c.name]+'”');
@@ -1769,7 +1920,8 @@ function askFamily(c,previewOnly=false) {
     if (!kids) { b.style.background='#ffebf1'; b.style.color='#8e1346'; }
     b.onclick=()=>{
       q.close(); q.remove();
-      if(!previewOnly){record(c).kids=kids; saveBook()}
+      if(marriedDates(record(c))<2)return;
+      record(c).kids=kids; saveBook()
       launchEnding(c,kids);
     };
   }
@@ -1791,22 +1943,33 @@ function launchEnding(c,kids) {
   window.homeMovie({
     kids, photo:photoURL, player:form.hidden?answers.player:new FormData(form).get('player'),
     name:c.name,file:c.file,icon:c.icon,partners:[...new Set(sources)], muted,
-    done(silent){muted=silent;setTrack(savedTrack);updateMusicButton()}
+    done(silent, completed){
+      muted=silent;
+      if(completed) returnToTitle();
+      else setTrack(savedTrack);
+      updateMusicButton();
+    }
   });
 }
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
+const releaseBadge = node("small",game,"♥ Date Roulette · v3.2");
+releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
+style.textContent+="#game.vn .drRelease{display:none!important}";
+releaseBadge.className="drRelease";
+document.getElementById("scriptStatus")?.remove();
 function refreshEndings(){
   endingTools.replaceChildren();
   const eligible=cast.filter(c=>marriedDates(record(c))>=2);
-  function shortcut(label,c,preview) {
+  function shortcut(label,c) {
     const b=node('button',endingTools,label);
     b.type='button'; b.style.cssText='display:block;width:100%;margin:12px auto;padding:12px;border-radius:18px;background:#951343;color:white;font:bold 16px system-ui;cursor:pointer';
-    b.onclick=()=>{stopCamera();askFamily(c,preview)};
+    b.onclick=()=>{stopCamera();askFamily(c)};
   }
-  for(const c of eligible)shortcut('♥ Our future with '+c.name,c,false);
-  if(!eligible.length)shortcut('Preview both endings with Truck',cast.find(c=>c.file==='truck.png'),true);
+  for(const c of eligible)shortcut('♥ Our future with '+c.name,c);
+  endingTools.hidden=!eligible.length;
+
 }
 
 // Date Roulette • Home Movies
@@ -1859,7 +2022,7 @@ window.homeMovie = function(o={}) {
  <div class="pair"></div><small>Photos stay on this device. No portrait? Use the stand-in.</small><br>
  <button data-go disabled>Loading photos…</button><button data-back>Back</button></section>
  <section class="player" hidden><canvas class="screen" width="960" height="720" aria-label="Family montage"></canvas>
- <div class="bar"><button data-pause>Pause</button><button data-next>Next ›</button><button data-adjust>Adjust faces</button><button data-audio></button><button data-replay hidden>Shuffle & replay</button><button data-close>Back</button></div></section>
+ <div class="bar"><button data-pause>Pause</button><button data-next>Next ›</button><button data-adjust>Adjust faces</button><button data-audio></button><button data-close>Back</button></div></section>
  <div role="status"></div>`;
  document.body.append(dialog);dialog.showModal();
  const $=s=>dialog.querySelector(s),btn=k=>$('[data-'+k+']'),note=$('[role=status]');
@@ -1936,10 +2099,9 @@ window.homeMovie = function(o={}) {
     g.drawImage(faces[1],0,200,400,200,-.5,0,1,.5)
    }
    if(id===53||id===55){
-    g.fillStyle='#ded7d0';g.beginPath();g.ellipse(0,-.39,.48,.13,0,0,7);g.fill();
-    g.strokeStyle='#342327';g.lineWidth=.021;
-    for(let a of [-.19,.19]){g.beginPath();g.arc(a,-.065,.16,0,7);g.stroke()}
-    g.fillRect(-.035,-.08,.07,.02)
+    g.globalCompositeOperation="saturation";
+    g.fillStyle="gray";
+    g.fillRect(-.5,-.5,1,1);
    }
    g.restore()
   }
@@ -1962,7 +2124,7 @@ window.homeMovie = function(o={}) {
    const z=reduce?0:at*5;
    c.drawImage(still,-z,-.75*z,960+2*z,720+1.5*z);
    let shade=c.createLinearGradient(0,475,0,720);shade.addColorStop(0,'#260e1900');shade.addColorStop(1,'#200a19ed');c.fillStyle=shade;c.fillRect(0,475,960,245);
-   c.fillStyle='#ffc17818';c.fillRect(0,0,960,720);
+   c.fillStyle=j===7?'transparent':'#ffc17818';c.fillRect(0,0,960,720);
    if(!reduce){c.fillStyle='#fff7d450';for(let i=0;i<65;i++)c.fillRect(Math.random()*960,Math.random()*720,2,2)}
    line(titles[j-1],650,59)
   }
@@ -1974,7 +2136,7 @@ window.homeMovie = function(o={}) {
   clock=(performance.now()-start)/1000;
   if(clock>=36){
    paused=finished=true;music.pause();render(35.6);
-   btn('pause').hidden=btn('next').hidden=true;btn('replay').hidden=false;return
+   dialog.close();return
   }
   render(clock);frame=requestAnimationFrame(tick)
  }
@@ -1982,10 +2144,10 @@ window.homeMovie = function(o={}) {
   chosen=scenes.map(row=>{const list=row.filter(([id])=>cache[id]);return list[Math.floor(Math.random()*list.length)]});
   last=-1;finished=paused=false;clock=music.currentTime=0;
   $('.prep').hidden=true;$('.player').hidden=false;btn('pause').hidden=btn('next').hidden=false;
-  btn('pause').textContent='Pause';btn('replay').hidden=true;
+  btn('pause').textContent='Pause';
   start=performance.now();playAudio();tick()
  }
- btn('go').onclick=btn('replay').onclick=play;
+ btn('go').onclick=play;
  btn('adjust').onclick=()=>{
   paused=true;cancelAnimationFrame(frame);music.pause();
   $('.player').hidden=true;$('.prep').hidden=false;
@@ -2002,7 +2164,7 @@ window.homeMovie = function(o={}) {
   music.currentTime=clock;start=performance.now()-clock*1000;render(clock)
  };
  btn('close').onclick=btn('back').onclick=()=>dialog.close();
- dialog.onclose=()=>{paused=true;cancelAnimationFrame(frame);music.pause();dialog.remove();o.done?.(music.muted)}
+ dialog.onclose=()=>{paused=true;cancelAnimationFrame(frame);music.pause();dialog.remove();o.done?.(music.muted,finished)}
 };
 
 /* Photos from Unsplash. https://unsplash.com/license

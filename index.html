@@ -20,7 +20,12 @@
         <button id="dateButton">Go on a Date!</button>
     </div>
 
-    <script src="script.js"></script>
+    <p id="scriptStatus" role="status">Loading Date Roulette · v3.2…</p>
+    <script src="script.js?v=home-32"></script>
+    <script>
+    const statusNotice = document.getElementById("scriptStatus");
+    if(statusNotice) statusNotice.textContent="The v3.2 game script didn't load. Check that index.html and script.js from the same ZIP are together.";
+    </script>
 
 </body>
 </html>
