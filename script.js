@@ -404,9 +404,9 @@ const cast = [
    "I illustrate children’s books. The publishers keep asking who holds the pencil. Nobody asks about the plot.",
    "I drew us on the last page. I left room for a sequel."],
   ["Mr. Booger","mr.booger 2.png","🤧",
-   "{player}! Mr. Booger. Please, call me Mister. Booger was my father.",
-   "I kept the receipt. I thought we could put it in our scrapbook.",
-   "This is going to be a very short scrapbook.",
+   "Psst. {player}. It’s me, Mr. Booger. If the waiter asks, I’m three peas in a raincoat.",
+   "I saved you the receipt. Fold it twice and it becomes tiny pants for a shrimp.",
+   "Oh no. I’ve ordered your mortal enemy. Quick, look scary. I’ll hiss.",
    "I save little things from important days. Movie tickets. Notes. That wrapper you just put down. May I?",
    "Would you mind writing today’s date on this napkin? I’ve got a page picked out."],
   ["Murray the Moth","Murraythemoth.png","🦋",
@@ -422,15 +422,15 @@ const cast = [
    "Sometimes I take the scenic route because the GPS lady says ‘continue’ and I really need to hear that.",
    "Want a lift? We can take the long way."],
   ["Wheezy","wheezy.png","🐶",
-   "Brrruff! Oh, hi, {player}. Sorry, I thought you were the waiter. I’m Wheezy. You can sit by me if you’re warm.",
-   "I remembered your favorite! Go on, have the first bite. …Wow. Okay. That was a big first bite.",
-   "You hate it? Oh, baby, that’s awful. Just slide the plate over here. I’ll make sure it never bothers you again.",
+   "WUF! WUF! …sniff sniff… {player}!! Hi! Hi! Hi! I’m Wheezy! I’d jump up but I just got this cushion how I like it.",
+   "MrrrFFF. I’m not begging. I’m sitting. Very politely. With my mouth open. Right under your fork.",
+   "You don’t want it? DROP IT. Sorry. Inside woof. …drop it.",
    "I saved you half my biscuit. I had to nap on top of it so I wouldn’t eat it. That’s kind of a big deal for me.",
    "Wanna stay for one more snack?"],
   ["Edward Cullen","edward.webp","🧛",
-   "{player}? I’m Edward. I was going to say something charming, but I can hear everyone here rehearsing it for me.",
-   "I remembered your favorite. I did have to ask my sister what a normal portion looks like.",
-   "In my defense, I haven’t packed a human lunch since 1918.",
+   "{player}. Say my name. Please. I’ve waited a hundred years to hear it in your voice. …Edward. Sorry. I’m Edward.",
+   "I crossed three state lines before dawn to bring you this. If it’s cold, I shall never forgive myself.",
+   "No. Don’t spare me. Say you hate it. Let the last shred of my humanity perish here, beside the little fork.",
    "I can hear every thought in this place except yours. Someone over there has been counting backward from a thousand. I’m starting to take it personally.",
    "Would you like to hear something I wrote for you on the piano? It’s only four minutes. I cut the other forty."],
 ].map(([name,file,icon,hello,good,bad,secret,bye]) =>
@@ -792,10 +792,10 @@ const routes = {
   },
   "Mr. Booger": {
     intro:"Mr. Booger has a label maker, two pairs of safety scissors and a reserved table at {place}. Even the scissors have name tags.",
-    hook:"Would it be odd if I kept the wrapper from your straw?",
+    hook:"May I have your straw wrapper? My worm is getting married and the little idiot has NOTHING to wear.",
     start:[
-      ["Only if you forget to date it.", "I have a tiny stamp for that. Would you like to do the honors?", 10],
-      ["It’s already in my mouth.", "I can wait. I brought a book.", -5]],
+      ["Only if you forget to date it.", "Yes! Stamp it right here. Oh, he’s crying. Somebody unplug the worm.", 10],
+      ["Your worm sounds like a loser.", "That’s my accountant you’re talking about.", -5]],
     plan:"You peel back a flap labeled OUR NEXT BIG THING. Underneath is a coupon for {plan}. It expired in 2008.",
     bad:[
       ["Hi, Mom. Can we have five minutes alone?", "She says yes. That tapping sound is her packing up the laminator.", 15],
@@ -843,10 +843,10 @@ const routes = {
   },
   "Wheezy": {
     intro:"You get to {place} and find a little nose poking out from under a napkin. A fry hits the floor. The nose vanishes. So does the fry.",
-    hook:"Can you scoot my chair closer? A little more. More. Perfect. Now I can put my chin on your knee without getting up.",
+    hook:"Hrrrnnn… See my paw on your hand? That means keep petting. See my other paw? That’s your second warning.",
     start:[
-      ["Want a scratch behind the ears?", "Mmm. Left a little. Ohhh, that’s the spot. Ignore my foot. She does her own thing.", 10],
-      ["You could’ve just walked over here.", "And you could’ve brought snacks. Look at us both having room to grow.", -5]],
+      ["Want a scratch behind the ears?", "Oooohrrr. Left a bit. YES. Thump thump thump! That’s my foot. She tips separately.", 10],
+      ["Go bother somebody else, mutt.", "Hmph. Funny how you smell like cheese and disappointment.", -5]],
     plan:"Wheezy sniffs the itinerary. It says “{plan}.” She flips it over, rests her chin on it and is snoring before you can finish the sentence.",
     bad:[
       ["Fine. But I get the corner piece.", "Deal. Gimme your paw. No take-backs. And if I do the big sad eyes later, remember I’m a professional.", 15],
@@ -860,10 +860,10 @@ const routes = {
   },
   "Edward Cullen": {
     intro:"At {place}, Edward is staring at a glass of water. The ice has melted. He hasn’t blinked.",
-    hook:"I’ve spent the last twenty minutes trying to think of a casual way to ask if you slept well.",
+    hook:"Every night I envy the moon. It knows the peace of seeing you sleep. What I’m trying to ask is… did you sleep well?",
     start:[
       ["You could try ‘Did you sleep well?’", "Did you sleep well? Sorry. I’ve put the emphasis on ‘did’ and now it sounds accusatory.", 10],
-      ["I had a really good dream about a werewolf.", "I see. I’m going to need a moment with this glass.", -10]],
+      ["I had a really good dream about a werewolf.", "A wolf. Of course. Even in dreams I lose you to a man who sheds.", -10]],
     plan:"Edward slides over a handwritten invitation to try {plan}. The ink is still wet. He brought a fountain pen and a backup fountain pen.",
     bad:[
       ["Close the binder. Ask me how I feel.", "I’m terrified you’ll answer. But I’m listening.", 15],
@@ -994,6 +994,12 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
+  clearTimeout(exitTimer);
+  cancelTyping?.();
+  dateTools.hidden=true;
+  earlyExit="";
+  leaveButton.disabled=false;
+  affection=50;
   game.classList.remove('dateOver');
   replies.replaceChildren();
   stopVoice();
@@ -1024,11 +1030,11 @@ const proposals = {
   "The Angel":"I’ve seen a thousand possible futures. In my favorite one, you still steal my side of the cloud. {player}, will you marry me?",
   "Camille":"I have one last line for our poem, mon cœur. {player}, will you marry me?",
   "Horse":"I’ve been drawing the last page of our book. There are two rings on it. {player}, will you marry me?",
-  "Mr. Booger":"I saved a space in the album for a wedding photo. I hope it’s ours. {player}, will you marry me?",
+  "Mr. Booger":"{player}, I tried to teach a pigeon to ask you this. He married a traffic cone. So, um… will you marry me?",
   "Murray the Moth":"I saw a shooting star and wished I could come home to you every night. {player}, will you marry me?",
   "Truck":"I’ve got a full tank and a little ring in the cup holder. {player}, will you marry me?",
-  "Wheezy":"I dug up my best biscuit for you. There’s a ring under it. {player}, will you marry me? I’ll even share my side of the couch.",
-  "Edward Cullen":"There’s only one question I couldn’t rehearse. {player}, will you marry me?"
+  "Wheezy":"Awoooo! Sniff the biscuit. Underneath. No, underneath! That’s a ring! {player}, will you marry me? I’ll even share my side of the couch.",
+  "Edward Cullen":"I thought forever was my punishment. Then you took my hand. {player}, will you marry me?"
 };
 const selfFrame = node("figure",stage);
 selfFrame.className = "selfFrame";
@@ -1092,6 +1098,7 @@ function marry() {
   const r = record(person);
   if (noShow || r.married || round < datesToMarry || switching) return;
   if (!credited) { r.dates++; credited = true; }
+  dateTools.hidden=true;
   r.married = true;
   r.weddingDate = r.dates;
   saveBook();
@@ -1110,7 +1117,8 @@ function resultActions() {
   if (marriedDates(r)>=2) {
     action("♥ Our future",()=>askFamily(person),true);
   }
-  action((r.married ? "Married date" : "Date") + " #" + (r.dates+1) + " with " + person.name, () => newDate(person));
+  if(earlyExit)action("Try again with "+person.name,()=>newDate(person));
+  else action((r.married ? "Married date" : "Date") + " #" + (r.dates+1) + " with " + person.name, () => newDate(person));
   action("🎲 Roll someone else", () => newDate());
 }
 function familiarFace() {
@@ -1278,12 +1286,12 @@ const episodes = {
       intro:"Mister arrives carrying a biscuit tin and two tiny shovels. He checks under the table for his mother.",
       question:"We’re making a time capsule. What should future archaeologists know about us?",
       options:[
-        ["We were royalty. Put in a paper crown.", "Excellent. I’ve always wanted a hereditary title.", 10],
+        ["We were royalty. Put in a paper crown.", "All rise for King Booger the Squishy, Duke of Pants, legally a soup.", 10],
         ["We owed each other twelve dollars.", "A financial mystery. I’ll include two contradictory receipts.", 5]],
       detail:"He tries to preserve a sample of {meal} in a sandwich bag.",
       trouble:"The bag bursts. Your future civilization smells terrible.",
       lucky:"He settles for a drawing. It has a little face.",
-      confession:"I keep things because I’m afraid I’ll forget what it felt like to be here.",
+      confession:"Sometimes I forget nice days. So I put them in the tin. Then I shake it and go, ‘Aha! There’s Thursday!’",
       replies:[
         ["Let’s record our voices.", "Say my name again? I want a spare copy.", 15],
         ["Do you keep everything?", "No. I threw away a rubber band in April.", 0]],
@@ -1298,7 +1306,7 @@ const episodes = {
       detail:"The letter predicts a long and lucrative career in {plan}.",
       trouble:"The final page is an itemized list of grandchildren, including middle names.",
       lucky:"There’s a photograph of two empty rocking chairs facing the sea.",
-      confession:"I wrote one sentence myself. ‘I hope you still laugh when I lose the scissors.’",
+      confession:"I wrote the bit that says ‘I love you.’ The scissors added ‘snip snip.’ They’re very supportive.",
       replies:[
         ["Check your left pocket, sweetheart.", "Oh. You know where I put things.", 15],
         ["Which pair?", "The ceremonial ones. Obviously.", 0]],
@@ -1372,14 +1380,14 @@ const episodes = {
   "Wheezy": [
     {
       intro:"Wheezy has claimed the sunny chair at {place}. A single paw is holding the other one for you.",
-      question:"Okay, babe. We have one blanket and approximately zero ambition. What’s the move?",
+      question:"RrrRIP! …What hole? Anyway. One blanket. Two sleepy mammals. What’s the plan?",
       options:[
         ["Make a blanket fort.", "Excellent. You’re construction. I’m the little princess who lives inside.", 10],
         ["Wrap you up like a burrito.", "Tuck my paws in. Leave my face out. I’m expecting deliveries.", 5]],
       detail:"She’s apparently asleep. You whisper ‘{meal}’ and both ears snap upright.",
       trouble:"A waiter asks who ordered eleven sides. Wheezy points a paw at you without opening her eyes.",
       lucky:"She nudges the last bite toward you. Her paw stays on it for a very long second.",
-      confession:"Do you think I’m lazy? Be honest. Actually, be nice. I’m having a very big day.",
+      confession:"Huff. Do you think I’m lazy? I chased the mailman for a whole driveway today. In my sleep. Still counts.",
       replies:[
         ["You’ve got a real gift for being cozy.", "Correct. Now put your hand back on my head.", 15],
         ["You took a nap halfway through a yawn.", "And I’d do it again.", 0]],
@@ -1394,7 +1402,7 @@ const episodes = {
       detail:"The party schedule says ‘{plan}’ at six. She’s crossed it out and written ‘digest.’",
       trouble:"The waiter recognizes her. He’s brought a photo album of her six birthdays this month.",
       lucky:"The waiter brings a little dog-safe cake. Her tail nearly clears the table.",
-      confession:"I saved you the frosting flower. Don’t make it weird. I just like you more than frosting. A little.",
+      confession:"Whuff. I saved you the frosting flower. I carried it all the way here in my mouth. Why are you looking at it like that?",
       replies:[
         ["You’re getting frosting on my sleeve.", "That’s a later snack. You’re welcome.", 0],
         ["I love you too, you little loaf.", "Oh. My tail’s doing that thing. Quick, grab the glasses.", 15]],
@@ -1404,9 +1412,9 @@ const episodes = {
   "Edward Cullen": [
     {
       intro:"Edward sets a small keyboard on the table. There’s a sticky note over the demo button that says NEVER AGAIN.",
-      question:"I wrote something for you. Would you rather hear the first version or the honest one?",
+      question:"I wrote you a nocturne. Twice. In the first, I survive your smile. Would you prefer that one or the honest one?",
       options:[
-        ["The honest one.", "Then forgive the middle. That’s where I realized I was nervous.", 10],
+        ["The honest one.", "Then forgive the trembling in the middle. Those eight bars took me all winter.", 10],
         ["The first version. No editing.", "All right. Somewhere around minute nine I discover restraint.", 5]],
       detail:"A server arrives with {meal}. Edward works the clatter of the plates into the melody.",
       trouble:"His sleeve hits DEMO. A cheerful polka drowns out a century of classical training.",
@@ -1419,14 +1427,14 @@ const episodes = {
     },{
       memory:["Edward plays the nervous middle passage on the rim of his glass. His hands are steady this time.", "A nine-minute recording arrives on your phone. He’s titled it A Brief Introduction."],
       intro:"The sky is turning pink. Edward has brought two umbrellas, a parasol and a very small tube of SPF 100.",
-      question:"I haven’t done this with someone in a long time. Where should we sit?",
+      question:"In a minute the sun will tear my last secret from me. Where would you like to sit for my humiliation?",
       options:[
         ["Right here. You can share my shade.", "Then I’ll have to sit rather close. How unfortunate.", 10],
         ["In the sun. I want the full effect.", "I should warn you that birds sometimes mistake me for water.", 5]],
       detail:"He tells you he once spent an entire decade learning {plan}. He was terrible at it.",
       trouble:"The sun catches his wrist. A passing cyclist stops to ask if you’re selling disco balls.",
       lucky:"A thousand tiny rainbows settle across your hands.",
-      confession:"Sometimes I’m afraid you’ll remember the sparkle and forget everything I actually said.",
+      confession:"I could bear a thousand lifetimes alone. What I cannot bear is you remembering only that I was… glittery.",
       replies:[
         ["I remember every note you played.", "I think that’s the first time I’ve been glad I couldn’t hear a thought before it was spoken.", 15],
         ["Sorry. What did you just say?", "I walked right into that one.", -5]],
@@ -1437,7 +1445,79 @@ const episodes = {
 
 let secondMemory = null;
 let chemistry = 0;
+// Each outing starts fresh. Only conversational replies change affection.
+let affection = 50, earlyExit = "", exitTimer, cancelTyping;
+const dateTools = document.createElement("aside");
+dateTools.id="dateTools";
+dateTools.hidden=true;
+dateTools.innerHTML=`
+  <div><b>♥ Affection</b><output aria-live="polite"></output></div>
+  <div role="meter" aria-label="Your date’s affection" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+  <button type="button">End date</button>`;
+document.body.append(dateTools);
+const leaveButton=dateTools.querySelector("button");
+style.textContent+=`
+#dateTools{position:fixed;right:12px;top:60px;z-index:33;padding:12px;width:172px;color:#fff6eb;background:#431631ed;border:1px solid #ffbed6;border-radius:18px;box-shadow:0 4px 16px #26051e40;font:14px system-ui;text-align:left}
+#dateTools[hidden]{display:none!important}
+#dateTools>div:first-child{display:flex;justify-content:space-between;align-items:center}
+#dateTools output{font-weight:bold;color:#ffd0df}
+#dateTools [role=meter]{height:11px;background:#2b0a22;overflow:hidden;border-radius:8px;margin:8px 0 11px}
+#dateTools i{display:block;height:100%;background:linear-gradient(90deg,#ff5486,#ffbbbc);border-radius:8px;transition:width .32s}
+#dateTools button,#drMatch .leaveNow{display:block;cursor:pointer;width:100%;margin:0;padding:7px 4px;background:#fff2ed;color:#891339;border:0;border-radius:20px;font:bold 14px system-ui;box-shadow:none}
+#dateTools button:hover,#drMatch .leaveNow:hover{background:#ffccdc}
+#dateTools button:disabled{opacity:.65;cursor:default}
+@media(max-width:720px),(max-height:500px){
+ #dateTools{top:54px;right:6px;width:114px;padding:7px;font-size:11px;border-radius:13px}
+ #dateTools button{font-size:12px}
+ #dateTools [role=meter]{height:7px;margin:5px 0 7px}
+}
+@media(prefers-reduced-motion:reduce){#dateTools i{transition:none}}`;
+function paintAffection(){
+  dateTools.querySelector("output").textContent=affection+"%";
+  dateTools.querySelector("[role=meter]").setAttribute("aria-valuenow",affection);
+  dateTools.querySelector("i").style.width=affection+"%";
+}
+const walkouts={
+ "Alpha Brad":"Bro. I skipped leg day for THIS? I’m out. Trevor, start the car!",
+ "The Angel":"BE NOT AFRAID. Be somewhere else. I’m leaving.",
+ "Camille":"Zis is where I say adieu. I am taking ze bread basket.",
+ "Horse":"I’m writing you out of the book. The chair gets your lines. Goodbye.",
+ "Mr. Booger":"That’s IT. I hereby turn myself into a Tuesday. You can’t date a Tuesday. BWOIP!",
+ "Murray the Moth":"That exit sign has been giving me the eye all night. I’m going over there.",
+ "Truck":"That’s it. I’m out of here. Please stand clear of the reversing vehicle.",
+ "Wheezy":"GRRRF! Bad human. No more belly rubs for you. I’m taking my squeaky duck and going HOME.",
+ "Edward Cullen":"I have endured a century of solitude. Suddenly I miss it. Farewell, {player}."
+};
+// Include a dismissive choice even in scenes with two friendly replies.
+const snubs={
+ "Alpha Brad":["Nobody cares about your gains.", "Dude. I was trying to tell you something."],
+ "The Angel":["Do all those mouths have to talk?", "Only one was speaking. The others were smiling."],
+ "Camille":["Your voice is ruining dinner.", "Ah. I had a poem for you. I shall keep it."],
+ "Horse":["I’d rather read a cereal box than your book.", "I see. I’ll put the manuscript away."],
+ "Mr. Booger":["Your scrapbook belongs in the trash.", "The trash and I aren’t speaking. He knows what he did."],
+ "Murray the Moth":["You’re basically a dusty fly.", "Those are scales. I brushed them for you."],
+ "Truck":["I should’ve gone out with a scooter.", "I’ll give you a minute to think about that."],
+ "Wheezy":["Ugh. You smell like wet dog.", "Hrrmph. I rolled in that specially."],
+ "Edward Cullen":["You’re exhausting. Even for a dead guy.", "How deftly you find the heart that no longer beats."]
+};
+function endByChoice(){
+  if(switching || dateTools.hidden || earlyExit)return;
+  if(!window.confirm("Leave this date? It won’t count toward your next date."))return;
+  document.querySelector("#drMatch")?.remove();
+  cancelTyping?.();
+  earlyExit="player";
+  story=[["Date ended","You called it a night with {date}. Your progress hasn’t changed."]];
+  page=0;
+  replies.hidden=true;
+  showPage();
+}
+leaveButton.onclick=endByChoice;
+
 function offerReplies(options) {
+  if(!options[0][3] && !options.some(a=>a[2]<0)){
+    const rude=affection<50 ? ["I stopped listening a while ago.", "I noticed."] : snubs[person.name];
+    options=[...options,[...rude,-10]];
+  }
   button.hidden = true;
   replies.hidden = false;
   replies.replaceChildren();
@@ -1452,9 +1532,23 @@ function offerReplies(options) {
       if (decision === "marry") { marry(); return; }
       if (round === 2 && secondMemory === null) {
         // Use the original reply, not its shuffled screen position.
-        secondMemory = options.findIndex(option => option[0] === line);
+        const original=story[page][2].findIndex(option => option[0] === line);
+        if(original>=0)secondMemory=original;
       }
       chemistry = Math.max(0,Math.min(100,chemistry + points));
+      if(!decision){
+        affection=Math.max(0,Math.min(100,affection+25*Math.sign(points)));
+        paintAffection();
+        if(affection===0){
+          earlyExit="partner";
+          leaveButton.disabled=true;
+          story=[[person.name,"“"+walkouts[person.name]+"”",null,true],
+                 ["Date ended","♥ 0/100 with {date}\nYour date walked out. Your progress hasn’t changed."]];
+          page=0;
+          showPage();
+          return;
+        }
+      }
       const response = decision ? ["Narrator",reaction] : [person.name,"“"+reaction+"”",null,true];
       if (decision) {
         const status = decision === "decline" ? "You chose to take things slowly." : round === 2 || round === 3 ? (chemistry >= 70 ? "Sparks flew!" : chemistry >= 45 ? "There’s a little chemistry." : "Well, that was awkward.") : decision === "no" ? "You called it a night." :
@@ -1569,7 +1663,12 @@ function newDate(chosen = requested, keepPlace = false) {
       ask("I brought you {gift}. Too soon?", [
         ["I’m keeping this forever.", "Oh, good. I almost kept it myself.", 10],
         ["Did you keep the receipt?", "It was a very strict yard sale.", -5]]);
-    story.splice(0,3,narrate("Date #" + round + " · {place}\n{date} is already waving from your table."),say(welcome),question);
+    const reunion={
+      "Edward Cullen":"I counted the seconds until you returned. Four hundred and twelve. How did you survive the queue?",
+      "Wheezy":"WOOF! You came BACK! I missed you so much I ate your side of the couch. Come sniff what’s left!",
+      "Mr. Booger":"Sweetie! I put my wedding ring on a carrot for safekeeping. The carrot has started calling me darling."
+    };
+    story.splice(0,3,narrate("Date #" + round + " · {place}\n{date} is already waving from your table."),say((record(person).married && reunion[person.name]) || welcome),question);
   }
   // The third date always happens. A declined proposal can return on a later date.
   const proposing = round >= datesToMarry && !record(person).married;
@@ -1589,6 +1688,8 @@ function newDate(chosen = requested, keepPlace = false) {
   } else {
     setTrack(themes[person.file] || "datemusic.mp3");
   }
+  paintAffection();
+  dateTools.hidden=stoodUp;
   showPortrait(person, stoodUp);
   showPage();
 }
@@ -1637,6 +1738,9 @@ function proposalMatch(options){
     box.close();box.remove();
     offerReplies(options);
   }
+  const quit=node("button",box,"End date");
+  quit.className="leaveNow";
+  quit.onclick=()=>{endByChoice();if(!box.isConnected)clearTimeout(timeout)};
   skip.onclick=finish;
   box.oncancel=e=>{e.preventDefault();finish()};
   const cards=deck.map((symbol,i)=>{
@@ -1675,6 +1779,9 @@ function proposalMatch(options){
 
 // Run once at the end of an attended date. No-show dates have nobody to animate.
 async function walkOff(){
+  clearTimeout(exitTimer);
+  dateTools.hidden=true;
+  replies.hidden=true;
   switching=true;
   stopVoice();setTrack('');
   entrance?.cancel();
@@ -1738,11 +1845,17 @@ function writeLine(line, last) {
   }
   textBox.setAttribute("aria-label",full);
   let i = 0, timer;
+  cancelTyping=()=>{clearTimeout(timer);finishLine=queuedLine=cancelTyping=null};
   function reveal() {
     clearTimeout(timer);
     while (i < letters.length) letters[i++].style.visibility = "visible";
     button.textContent = last ? "Spin again!" : "Next ♥";
     finishLine = null;
+    cancelTyping=null;
+    if(!last && earlyExit==="partner"){
+      button.textContent="Continue";
+      exitTimer=setTimeout(()=>{if(earlyExit==="partner" && page===0 && !switching){page++;showPage()}},2700);
+    }
     if(!last && story[page]?.[2]){
       const choices=story[page][2];
       if(choices.some(a=>a[3]==='marry'))proposalMatch(choices);
@@ -1778,7 +1891,7 @@ function showPage() {
   progress.textContent = speaker;
   edit.hidden = !last;
   let display = line;
-  if (last && !noShow) {
+  if (last && !noShow && !earlyExit) {
     const r = record(person);
     if (!credited) {
       if (round === 2 && secondMemory !== null) r.memory = secondMemory;
@@ -1801,7 +1914,7 @@ function showPage() {
   if (last) {
     resultActions();
     const spouse=record(person);
-    if (!noShow && marriedDates(spouse)>=2 && typeof spouse.kids!=="boolean") askFamily(person);
+    if (!earlyExit && !noShow && marriedDates(spouse)>=2 && typeof spouse.kids!=="boolean") askFamily(person);
   }
   if ((replies.hidden || last) && !document.querySelector("dialog[open]")) textBox.focus({preventScroll:true});
   if (last || !page) game.scrollIntoView({block:"start"});
@@ -1955,7 +2068,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v3.3");
+const releaseBadge = node("small",game,"♥ Date Roulette · v3.4");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
