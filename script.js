@@ -103,6 +103,7 @@ function speak(character) {
   tryClip();
   updateMusicButton();
 }
+let pausedGame=false;
 const musicButton = document.createElement("button");
 musicButton.type = "button";
 musicButton.id = "musicToggle";
@@ -112,6 +113,7 @@ function updateMusicButton() {
   musicButton.textContent = muted || (music.paused && !voice) ? "♫ Play music" : "♫ Mute";
 }
 function playMusic() {
+  if(pausedGame)return;
   if (!track || muted || !music.paused) return;
   music.play().then(updateMusicButton).catch(updateMusicButton);
 }
@@ -443,8 +445,8 @@ const cast = [
    "You don’t want it? DROP IT. Sorry. Inside woof. …drop it.",
    "I saved you half my biscuit. I had to nap on top of it so I wouldn’t eat it. That’s kind of a big deal for me.",
    "Wanna stay for one more snack?"],
-  ["Edward Cullen","edward.webp","🧛",
-   "{player}. Say my name. Please. I’ve waited a hundred years to hear it in your voice. …Edward. Sorry. I’m Edward.",
+  ["Totally Not Edward","edward.webp","🧛",
+   "{player}. Say my name. Please. I’ve waited a hundred years to hear it in your voice. …Totally Not Edward. Sorry. I’m Totally Not Edward.",
    "I crossed three state lines before dawn to bring you this. If it’s cold, I shall never forgive myself.",
    "No. Don’t spare me. Say you hate it. Let the last shred of my humanity perish here, beside the little fork.",
    "I can hear every thought in this place except yours. Someone over there has been counting backward from a thousand. I’m starting to take it personally.",
@@ -592,7 +594,7 @@ function showPortrait(person, stoodUp) {
   if (stoodUp) return;
   portrait.alt = person.name;
   if (!person.file) { fallback.hidden = false; portraitReady(); return; }
-  const names = person.file === "edward.webp"
+  const names = person.creatorOnly ? ["chloe.png","chloe.webp","chloe.jpg"] : person.file === "edward.webp"
     ? ["edward.webp", "edwardfromtwilight.png"] : [person.file];
   const paths = names.flatMap(name => ["assets/characters/", "characters/", ""]
     .map(folder => folder + encodeURIComponent(name)));
@@ -610,7 +612,7 @@ function showPortrait(person, stoodUp) {
     const tall = person.file === "edward.webp" && portrait.naturalHeight > 2 * portrait.naturalWidth;
     portrait.style.transformOrigin = "center top";
     // Tune these numbers to change the framing for individual cutouts.
-    const zoom = [1.57,1.17,1.49,0.96,1.34,1.32,1.13,1.36,tall ? 2.55 : 1.4];
+    const zoom = [1.57,1.17,1.49,0.96,1.34,1.32,1.13,1.36,tall ? 2.55 : 1.4,1.18];
     const lift = person.file === "horse.png" ? "translateY(-3%) " : "";
     portrait.style.transform = lift + "scale(" + zoom[cast.indexOf(person)] + ")";
     portrait.hidden = false;
@@ -662,8 +664,8 @@ const disasters = {
     "Shhh. They sing, I look adorable, we get free cake. If they ask, I’m turning four again. Put the little hat on me.",
     "Aroooo! That’s my birthday song."
   ],
-  "Edward Cullen": [
-    "Edward brings out a folding chair, a stopwatch and a thick binder labeled POSSIBLE REPLIES.",
+  "Totally Not Edward": [
+    "Totally Not Edward brings out a folding chair, a stopwatch and a thick binder labeled POSSIBLE REPLIES.",
     "I can’t read your mind, {player}. So I made a flowchart. Did you mean ‘okay’ warmly or with a sense of impending loss?",
     "You sighed. Excellent. That takes us to page 416."
   ]
@@ -874,13 +876,13 @@ const routes = {
     yes:"The next morning she sends a blurry picture of a pillow, two biscuits and the tip of her nose. “hurry. im saving yours. it’s getting hard.”",
     no:"Wheezy gives your hand one tiny lick goodbye. A minute later she texts, “are u gonna finish that tho”"
   },
-  "Edward Cullen": {
-    intro:"At {place}, Edward is staring at a glass of water. The ice has melted. He hasn’t blinked.",
+  "Totally Not Edward": {
+    intro:"At {place}, Totally Not Edward is staring at a glass of water. The ice has melted. He hasn’t blinked.",
     hook:"Every night I envy the moon. It knows the peace of seeing you sleep. What I’m trying to ask is… did you sleep well?",
     start:[
       ["You could try ‘Did you sleep well?’", "Did you sleep well? Sorry. I’ve put the emphasis on ‘did’ and now it sounds accusatory.", 10],
       ["I had a really good dream about a werewolf.", "A wolf. Of course. Even in dreams I lose you to a man who sheds.", -10]],
-    plan:"Edward slides over a handwritten invitation to try {plan}. The ink is still wet. He brought a fountain pen and a backup fountain pen.",
+    plan:"Totally Not Edward slides over a handwritten invitation to try {plan}. The ink is still wet. He brought a fountain pen and a backup fountain pen.",
     bad:[
       ["Close the binder. Ask me how I feel.", "I’m terrified you’ll answer. But I’m listening.", 15],
       ["Turn to the page where I leave.", "There’s a whole appendix. I’d hoped we wouldn’t need it.", -15]],
@@ -927,10 +929,216 @@ style.textContent += `
   #game.vn .wedding .step {background:#804004;border-color:#ffda8a}
 `;
 let canResume = false;
+// Pause the active scene without losing its place.
+const mainExtras=node("div",panel);
+mainExtras.id="titleOptions";
+const secrets=node("details",mainExtras);
+secrets.className="secretBook";
+const trackerTitle=node("summary",secrets);
+const trackerText=node("p",secrets);
+const exitButton=node("button",mainExtras,"Exit game");
+const pauseButton=node("button",document.body,"Ⅱ Pause");
+pauseButton.id="pauseDate";
+const menu=node("dialog",document.body);
+menu.id="pauseMenu";
+menu.setAttribute("aria-labelledby","pauseHeading");
+const heading=node("h2",menu,"Paused");heading.id="pauseHeading";
+const note=node("p",menu);
+const resume=node("button",menu,"▶ Resume");
+const titleOption=node("button",menu,"Main title");
+const leave=node("button",menu,"Exit game");
+style.textContent+=`
+#pauseDate{display:none;position:fixed;right:135px;top:12px;z-index:52;padding:8px 13px;color:white;background:#591338ee;border:1px solid #ffcada;border-radius:24px;cursor:pointer;font:600 14px system-ui}
+body:has(#game.playing) #pauseDate{display:block}
+#game.playing #titleOptions{display:none}
+#game.vn .stage>span{max-width:calc(100% - 245px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#titleOptions{margin:16px auto 0;text-align:center}
+#titleOptions>button,#pauseMenu button,.drPauseSmall{display:block;margin:10px auto 0;padding:11px 22px;background:#fff6f4;color:#89143d;border:1px solid #b73762;box-shadow:0 3px #972247;border-radius:22px;font:bold 15px system-ui;cursor:pointer}
+#titleOptions>button{border:0;background:none;box-shadow:none;text-decoration:underline;margin-top:5px}
+.secretBook,#secretNote{border:1px dashed #db7699;background:#fff2f6;border-radius:17px;padding:10px 14px;font:15px/1.4 system-ui;color:#781536;margin:10px auto;max-width:370px}
+.secretBook summary{cursor:pointer;font-weight:700}
+#titleOptions .secretBook p{font:15px/1.45 system-ui;margin:7px}
+#pauseMenu{margin:auto;width:min(90vw,390px);border:3px solid #fff0e2;box-sizing:border-box;border-radius:26px;padding:28px;background:#fff8ef;box-shadow:0 0 0 3px #b52959;color:#771638;text-align:center;font:16px/1.5 system-ui}
+#pauseMenu::backdrop{background:#20071dd1;backdrop-filter:blur(5px)}
+#pauseMenu h2{font:bold italic 36px Georgia;color:#ac174c;margin:0}
+#pauseMenu button{width:100%}
+#pauseMenu button:first-of-type{background:#ad194e;color:white}
+#pauseMenu [hidden]{display:none!important}
+#pauseMenu button:hover,#pauseMenu button:focus-visible{outline:3px solid #fb99b8}
+`;
+let frozen=[],quiet=[],exited=false;
+function openPause(){
+ if(menu.open||switching||exited)return;
+ const scene=document.querySelector('dialog[open]');
+ if(scene?.freezeGame && scene.freezeGame()===false)return;
+ pausedGame=true;
+ frozen=document.getAnimations().filter(a=>a.playState==="running");
+ frozen.forEach(a=>a.pause());
+ quiet=[music,voice,victoryCue,...affectionSounds].filter(a=>a&&!a.paused);
+ quiet.forEach(a=>a.pause());
+ heading.textContent="Paused";
+ note.textContent="Returning to the title ends the current scene. Completed dates stay saved.";
+ resume.hidden=leave.hidden=false;titleOption.textContent="Main title";
+ menu.showModal();resume.focus();
+}
+function unpause(){
+ if(exited){toTitle();return}
+ menu.close();pausedGame=false;
+ frozen.forEach(a=>{if(a.playState==="paused")a.play()});
+ document.querySelector('dialog[open]')?.resumeGame?.();
+ for(const a of quiet)if(!muted)a.play().catch(()=>{});
+ quiet=[];frozen=[];
+}
+function clearScene(){
+ for(const el of document.querySelectorAll("dialog[open]")){
+  if(el===menu)continue;
+  el.abortGame?.();el.onclose=null;el.close();el.remove();
+ }
+ frozen.forEach(a=>{if(a.playState==="paused")a.play()});frozen=[];quiet=[];
+ victoryCue.pause();stopCamera();stopVoice();setTrack("");
+}
+function toTitle(){
+ clearScene();menu.close();pausedGame=exited=false;returnToTitle();
+}
+function exitGame(){
+ pausedGame=exited=true;clearScene();resetExtras();
+ if(window.opener&&window.top===window.self)window.close();
+ heading.textContent="Thanks for playing ♥";
+ note.textContent="You can close this tab or return to the title.";
+ resume.hidden=leave.hidden=true;titleOption.textContent="Return to title";
+ if(!menu.open)menu.showModal();titleOption.focus();
+}
+pauseButton.onclick=openPause;
+resume.onclick=unpause;leave.onclick=exitButton.onclick=exitGame;
+titleOption.onclick=toTitle;
+menu.oncancel=e=>{e.preventDefault();unpause()};
+document.addEventListener("keydown",e=>{
+ if(credits.open)return;
+ if(e.repeat || e.ctrlKey || e.metaKey || e.altKey)return;
+ if(e.key==="Escape" || (e.key.toLowerCase()==="p"&&!e.target.closest("input,textarea,select,[contenteditable]"))){
+  if(!game.classList.contains("playing")&&!menu.open)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(menu.open)unpause();else openPause();
+ }
+},true);
+function scenePause(el){
+ const b=node("button",el,"Ⅱ Pause");b.className="drPauseSmall";b.onclick=openPause;
+}
+function pauseTimer(fn,ms){
+ let last=performance.now();
+ const id=setInterval(()=>{
+  const now=performance.now();
+  if(!pausedGame)ms-=now-last;
+  last=now;
+  if(ms<=0){clearInterval(id);fn()}
+ },40);
+ return id;
+}
+const credits=node("dialog",document.body);
+credits.id="drCredits";
+credits.setAttribute("aria-labelledby","creditsName");
+const creditsLink=node("button",mainExtras,"Credits");
+exitButton.before(creditsLink);
+const pauseCredits=node("button",menu,"Credits");
+leave.before(pauseCredits);
+const backCredits=node("button",credits,"×");
+backCredits.setAttribute("aria-label","Close credits");
+node("small",credits,"♥   DATE ROULETTE   ♥");
+node("h2",credits,"Credits").id="creditsName";
+function credit(role,name){
+ const row=node("section",credits);
+ node("small",row,role);
+ return node("strong",row,name);
+}
+credit("Created by","ChloeMakesGames");
+credit("Game design & development","Chloe Engel");
+credit("Voices · Murray, Mr. Booger & Totally Not Edward","Chloe Engel");
+credit("Additional images, sound effects & music","Pixabay");
+credit("Special thanks","To my dad, for playtesting the game and giving me advice along the way.");
+credit("With love","To my boyfriend, for always loving and supporting me.");
+const qa=credit("Emotional QA","You, for playing ♥");
+const sources=node("details",credits);
+node("summary",sources,"Montage photography · Unsplash");
+for(const url of ["https://unsplash.com/photos/a-smiling-couple-stands-on-a-sandy-beach-QF3qv36YB7s", "https://unsplash.com/photos/couple-holding-hands-on-a-beach-at-sunset-WzAnO6U-KcU", "https://unsplash.com/photos/a-smiling-bride-and-groom-pose-at-their-wedding-VA8VxEFnUGM", "https://unsplash.com/photos/couple-sitting-among-moving-boxes-in-new-home-QpRjfYmGtbk", "https://unsplash.com/photos/couple-looking-at-phone-surrounded-by-moving-boxes-YDyRz7DmirA", "https://unsplash.com/photos/a-baby-sleeping-on-a-blanket-MhhxYHcAoD4", "https://unsplash.com/photos/a-bride-and-groom-walking-through-a-hallway-lCYr1GLRrtA", "https://unsplash.com/photos/a-newborn-baby-sleeps-peacefully-on-a-white-blanket-pXJ8cR7JErc", "https://unsplash.com/photos/family-on-beach-with-baby-cf1cN3ofKUM", "https://unsplash.com/photos/family-on-beach-with-young-child-ClLY-qVvLAA", "https://unsplash.com/photos/bride-and-groom-in-traditional-attire-6WRHMl4f0Ls", "https://unsplash.com/photos/elderly-couple-smiling-on-a-couch-0keyorgl820", "https://unsplash.com/photos/elderly-couple-smiling-together-on-a-couch-wiibVZwx0oQ", "https://unsplash.com/photos/shallow-focus-photography-of-adult-fawn-pug--KV7jOutXPs", "https://unsplash.com/photos/a-smiling-graduate-in-a-cap-and-gown-outdoors-LM2iJ0iija8", "https://unsplash.com/photos/woman-in-graduation-gown-holding-certificate-xhTL-Iw3zQk", "https://unsplash.com/photos/couple-enjoying-coffee-together-by-the-window-0lKTASWm_UQ", "https://unsplash.com/photos/couple-enjoying-drinks-by-the-window-pc7_NfY1lNI", "https://unsplash.com/photos/smiling-couple-on-a-green-rocky-hillside-path-6sHWbkS_QzQ", "https://unsplash.com/photos/silhouette-of-hugging-couple-L8-0SAy-aoQ", "https://unsplash.com/photos/elderly-couple-smiling-together-in-a-colorful-room-hZ8bAA8CjcA", "https://unsplash.com/photos/elderly-couple-smiling-while-sitting-on-a-couch-iV9F0sHl7OU"]){
+ const link=node("a",sources,url.split("/").pop().slice(0,-12).replaceAll("-"," "));
+ link.href=url;link.target="_blank";link.rel="noopener noreferrer";
+}
+const closeCredits=node("button",credits,"Back");
+backCredits.onclick=closeCredits.onclick=()=>credits.close();
+let guestCredit="";
+function showCredits(){
+ qa.textContent=guestCredit||"You, for playing ♥";
+ sources.open=false;
+ credits.showModal();credits.scrollTop=0;
+}
+creditsLink.onclick=pauseCredits.onclick=showCredits;
+style.textContent+=`
+#drCredits{box-sizing:border-box;margin:auto;width:min(92vw,460px);max-height:89dvh;overflow:auto;text-align:center;border:3px solid #fff9ec;border-radius:26px;color:#772043;padding:32px 24px 24px;background:linear-gradient(#ffe0eb,#fff9f2 32%);box-shadow:0 0 0 3px #b33560,0 16px 45px #410a2666;font:16px/1.4 system-ui;overflow-wrap:anywhere}
+#drCredits::backdrop{background:#22091cb8;backdrop-filter:blur(5px)}
+#drCredits h2{font:italic bold 40px Georgia;margin:4px 0 18px;color:#a01548}
+#drCredits small{display:block;text-transform:uppercase;letter-spacing:1.4px;font:bold 11px/1.6 system-ui;color:#a03057}
+#drCredits section{padding:10px 0;border-top:1px dashed #e9adc1}
+#drCredits strong{display:block;font:bold 19px Georgia;margin-top:4px}
+#drCredits details{margin:10px auto;font-size:14px}
+#drCredits summary{cursor:pointer}
+#drCredits a{display:block;color:#88174b;text-align:left;padding:6px}
+#drCredits button{cursor:pointer;border:0;background:#a8194c;border-radius:23px;color:white;font:bold 16px system-ui;padding:10px 40px;margin-top:10px}
+#drCredits button:first-child{position:absolute;top:5px;right:12px;background:transparent;color:#861542;font-size:24px;margin:0;padding:5px 10px}
+#titleOptions>button{display:inline-block;margin:0 3px;padding:8px 14px}
+`;
+
+const creator={name:"Chloe",file:"chloe.png",icon:"🎮",creatorOnly:true};
+const regular=cast.slice();
+cast.push(creator);
+const secretNote=node("div",form);
+secretNote.id="secretNote";
+form.prepend(secretNote);
+function completedRoute(c){
+ const r=book[c.file];
+ return Boolean(r && (r.divorced || r.everDivorced));
+}
+function unlocked(){return regular.every(completedRoute)}
+function refreshTracker(){
+ const count=regular.filter(completedRoute).length;
+ const ready=unlocked();
+ trackerTitle.textContent="✦ Secret date · "+count+" / "+regular.length+(ready?" · Unlocked!":"");
+ trackerText.replaceChildren();
+ node("strong",trackerText,ready?"Chloe · Creator date":"Marry and divorce every regular character.");
+ for(const c of regular){
+  const r=book[c.file];
+  const line=node("span",trackerText);
+  line.style.cssText="display:block;text-align:left;margin:4px 0;font-size:14px";
+  line.textContent=(completedRoute(c)?"✓ ":r?.married?"💍 ":"○ ")+c.name+(completedRoute(c)?" · Complete":r?.married?" · Married":"");
+ }
+ secretNote.textContent=ready?"✦ Secret unlocked! Pick Chloe under “Who would you like to meet?” This date has no marriage route.":"✦ Secret date · "+count+" / "+regular.length+" divorces. See the title screen for your checklist.";
+}
+function creatorStory(say,narrate){
+ const again=record(creator).dates>0;
+ chemistry=55;
+ return [
+  narrate(again?"At {place}, Chloe has saved your usual seat. There’s a sticky note on it that says PLAYER ONE.":"At {place}, a girl with a laptop is frantically deleting a button labeled ‘TENTH WEDDING.’"),
+  say(again?"Hey, {player}! I patched the bug where you could marry a truck. Kidding. That’s a feature.":"Hi, {player}. I’m Chloe. I made Date Roulette. It was supposed to take me one day."),
+  say(again?"I’m working on a sequel. What should I call it?":"You beat nine divorce battles just to meet me. What was the hardest part?",again?[
+    ["Date Roulette 2. The prenup strikes back.","I’m putting you in the credits.",15],
+    ["Maybe stop making games.","That’s a really long title.",-15]]:[
+    ["Explaining my browser history.","Try explaining the asset folder to your dad.",15],
+    ["Sitting through all that dialogue.","I’m adding an unskippable monologue just for you.",-15]]),
+  narrate("Chloe orders {food} for you and turns her laptop around. Your questionnaire is open."),
+  say("Okay. You put down {hobby}. How do we turn that into a minigame?",[
+   ["Add a boss battle. Obviously.","See? You get it. That’s how the divorce thing happened.",15],
+   ["Please never touch a keyboard again.","Fine. I’ll finish this on my phone.",-10]]),
+  say("One tiny detail. I’m the developer, so I’m off the marriage menu. Wanna stay for the credits?",[
+   ["Only if I get a playtester credit.","Chloe types your name into the credits. You’re listed under ‘Emotional QA.’",0,"yes"],
+   ["I’m going home before you add a sequel.","Chloe waves goodbye. Behind her, a new project is already compiling.",0,"no"]]),
+  ["Date results",""]
+ ];
+}
+
 function renderBook() {
-  const seen = cast.filter(c => record(c).dates > 0);
+  refreshTracker();
+  const seen = cast.filter(c => (!c.creatorOnly||unlocked()) && record(c).dates > 0);
   const won = seen.filter(c => record(c).married || record(c).earnedRing).length;
-  albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + cast.length + " met" + (won ? "  ·  💍 " + won + " earned" : "");
+  albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + (unlocked()?cast.length:regular.length) + " met" + (won ? "  ·  💍 " + won + " earned" : "");
   albumList.replaceChildren();
   for (const c of seen) {
     const row = document.createElement("section");
@@ -947,7 +1155,7 @@ function renderBook() {
     albumList.append(row);
   }
   const note = document.createElement("small");
-  note.textContent = "Expect a proposal on date #" + datesToMarry + ". " +
+  note.textContent = "Regular dates can propose on date #" + datesToMarry + ". " +
     (temporary ? "Progress lasts only for this session." : "Progress saves in this browser.");
   albumList.append(note);
   if (seen.length) {
@@ -976,7 +1184,7 @@ function renderBook() {
         localStorage.removeItem(saveKey);
         temporary = false;
       } catch { temporary = true; }
-      book = {};
+      book = {};guestCredit="";
       if (game.classList.contains("vn")) showQuestions();
       else { listPartners(); renderBook(); }
       person = requested = secondMemory = null;
@@ -1006,7 +1214,7 @@ const milestones = {
  "Murray the Moth":["I picked the darkest corner. Look, I made it all the way over here without stopping at a single bulb.","I walked past a chandelier to get to you. Twelve arms. Crystal. Didn’t even slow down.","I do. You can leave the porch light off. I know my way home."],
  "Truck":["I washed the passenger seat. Even got the old fries out of the rails.","I saved your address as Home. The GPS lady got a little emotional.","Just married! I can’t believe I finally get to drag cans down the highway on purpose."],
  "Wheezy":["I saved you a spot on the couch. And half a biscuit. Okay, a quarter. Hurry up.","I got out of my sunny spot for you, {player}. The sun was STILL IN IT.","I do! Hang on. Was that the cake cart? I still do. Move."],
- "Edward Cullen":["I practiced the piano piece. My family has requested that I play literally anything else.","I left the binder at home. If I go quiet, it’s because I’m trying to improvise.","I’ve waited a century for this. I’m still going to cry in the pictures."]
+ "Totally Not Edward":["I practiced the piano piece. My family has requested that I play literally anything else.","I left the binder at home. If I go quiet, it’s because I’m trying to improvise.","I’ve waited a century for this. I’m still going to cry in the pictures."]
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
@@ -1053,7 +1261,7 @@ const proposals = {
   "Murray the Moth":"I saw a shooting star and wished I could come home to you every night. {player}, will you marry me?",
   "Truck":"I’ve got a full tank and a little ring in the cup holder. {player}, will you marry me?",
   "Wheezy":"Awoooo! Sniff the biscuit. Underneath. No, underneath! That’s a ring! {player}, will you marry me? I’ll even share my side of the couch.",
-  "Edward Cullen":"I thought forever was my punishment. Then you took my hand. {player}, will you marry me?"
+  "Totally Not Edward":"I thought forever was my punishment. Then you took my hand. {player}, will you marry me?"
 };
 const selfFrame = node("figure",stage);
 selfFrame.className = "selfFrame";
@@ -1114,6 +1322,7 @@ function weddingScene() {
   textBox.focus({preventScroll:true});
 }
 function marry() {
+  if(!person||person.creatorOnly)return;
   const r = record(person);
   if (noShow || r.married || round < datesToMarry || switching) return;
   const existing=otherSpouse(person);
@@ -1122,6 +1331,7 @@ function marry() {
   dateTools.hidden=true;
   r.married = true;
   r.earnedRing=true;
+  if(r.divorced)r.everDivorced=true;
   delete r.divorced;delete r.kids;
   r.weddingDate = r.dates;
   saveBook();
@@ -1142,6 +1352,7 @@ function resultActions() {
   }else if (marriedDates(r)>=2) {
     action("♥ Our future",()=>askFamily(person),true);
   }
+  if(person.creatorOnly && !earlyExit && guestCredit)action("♥ View credits",showCredits,true);
   if(earlyExit)action("Try again with "+person.name,()=>newDate(person));
   else action((r.married ? "Married date" : "Date") + " #" + (r.dates+1) + " with " + person.name, () => newDate(person));
   action(r.married?"⚔ Divorce & roll again":"🎲 Roll someone else", () => newDate());
@@ -1170,9 +1381,10 @@ function listPartners() {
   refreshEndings();
   returnTo.replaceChildren();
   returnTo.append(new Option("Surprise me!", ""));
-  for (const c of cast) if (record(c).dates) {
-    returnTo.append(new Option(c.name + " · Date #" + (record(c).dates+1),c.file));
+  for (const c of cast) if (c.creatorOnly?unlocked():record(c).dates) {
+    returnTo.append(new Option((c.creatorOnly?"✦ Chloe · Secret date":c.name) + " · Date #" + (record(c).dates+1),c.file));
   }
+  refreshTracker();
   const spouse=otherSpouse(null);
   if(spouse){
     returnTo.options[0].textContent="Date someone else · Divorce battle";
@@ -1440,14 +1652,14 @@ const episodes = {
       close:["Can I use your lap as a pillow for five minutes?", "Okay. Five minutes.", "Forty minutes later your leg is asleep. Wheezy is dreaming so hard she’s chasing something with all four feet.", "My arm’s free instead.", "She rests her chin on your wrist. ‘Fine. But I’m leaving a review.’"]
     }
   ],
-  "Edward Cullen": [
+  "Totally Not Edward": [
     {
-      intro:"Edward sets a small keyboard on the table. There’s a sticky note over the demo button that says NEVER AGAIN.",
+      intro:"Totally Not Edward sets a small keyboard on the table. There’s a sticky note over the demo button that says NEVER AGAIN.",
       question:"I wrote you a nocturne. Twice. In the first, I survive your smile. Would you prefer that one or the honest one?",
       options:[
         ["The honest one.", "Then forgive the trembling in the middle. Those eight bars took me all winter.", 10],
         ["The first version. No editing.", "All right. Somewhere around minute nine I discover restraint.", 5]],
-      detail:"A server arrives with {meal}. Edward works the clatter of the plates into the melody.",
+      detail:"A server arrives with {meal}. Totally Not Edward works the clatter of the plates into the melody.",
       trouble:"His sleeve hits DEMO. A cheerful polka drowns out a century of classical training.",
       lucky:"When the last note fades, the entire room waits a beat before applauding.",
       confession:"I usually know what an audience thinks. With you I have to ask. Did you like it?",
@@ -1456,8 +1668,8 @@ const episodes = {
         ["I’m more of a polka person.", "I’m beginning to regret giving you a choice.", -5]],
       close:["Will you watch the sunrise with me?", "I’ll bring sunglasses.", "He asks you to pack a second pair. For you.", "I’m not a morning person.", "He sends a recording titled Sunrise, for Whenever You Wake Up."]
     },{
-      memory:["Edward plays the nervous middle passage on the rim of his glass. His hands are steady this time.", "A nine-minute recording arrives on your phone. He’s titled it A Brief Introduction."],
-      intro:"The sky is turning pink. Edward has brought two umbrellas, a parasol and a very small tube of SPF 100.",
+      memory:["Totally Not Edward plays the nervous middle passage on the rim of his glass. His hands are steady this time.", "A nine-minute recording arrives on your phone. He’s titled it A Brief Introduction."],
+      intro:"The sky is turning pink. Totally Not Edward has brought two umbrellas, a parasol and a very small tube of SPF 100.",
       question:"In a minute the sun will tear my last secret from me. Where would you like to sit for my humiliation?",
       options:[
         ["Right here. You can share my shade.", "Then I’ll have to sit rather close. How unfortunate.", 10],
@@ -1573,6 +1785,7 @@ function paintAffection(delta=0){
   }
 }
 const walkouts={
+ "Chloe":"ew, you're kinda cringe, I'm outta here bye",
  "Alpha Brad":"Bro. I skipped leg day for THIS? I’m out. Trevor, start the car!",
  "The Angel":"BE NOT AFRAID. Be somewhere else. I’m leaving.",
  "Camille":"Zis is where I say adieu. I am taking ze bread basket.",
@@ -1581,10 +1794,11 @@ const walkouts={
  "Murray the Moth":"That exit sign has been giving me the eye all night. I’m going over there.",
  "Truck":"That’s it. I’m out of here. Please stand clear of the reversing vehicle.",
  "Wheezy":"GRRRF! Bad human. No more belly rubs for you. I’m taking my squeaky duck and going HOME.",
- "Edward Cullen":"I have endured a century of solitude. Suddenly I miss it. Farewell, {player}."
+ "Totally Not Edward":"I have endured a century of solitude. Suddenly I miss it. Farewell, {player}."
 };
 // Include a dismissive choice even in scenes with two friendly replies.
 const snubs={
+ "Chloe":["I skipped the tutorial and blamed you.","You and every single playtester."],
  "Alpha Brad":["Nobody cares about your gains.", "Dude. I was trying to tell you something."],
  "The Angel":["Do all those mouths have to talk?", "Only one was speaking. The others were smiling."],
  "Camille":["Your voice is ruining dinner.", "Ah. I had a poem for you. I shall keep it."],
@@ -1593,7 +1807,7 @@ const snubs={
  "Murray the Moth":["You’re basically a dusty fly.", "Those are scales. I brushed them for you."],
  "Truck":["I should’ve gone out with a scooter.", "I’ll give you a minute to think about that."],
  "Wheezy":["Ugh. You smell like wet dog.", "Hrrmph. I rolled in that specially."],
- "Edward Cullen":["You’re exhausting. Even for a dead guy.", "How deftly you find the heart that no longer beats."]
+ "Totally Not Edward":["You’re exhausting. Even for a dead guy.", "How deftly you find the heart that no longer beats."]
 };
 function endByChoice(){
   if(switching || dateTools.hidden || earlyExit)return;
@@ -1654,6 +1868,7 @@ function offerReplies(options) {
           score.total>=70?"Sparks flew!":score.total>=45?"There’s a little chemistry.":"Well, that was awkward.";
         story[story.length-1][1]=score.label+"\n"+status;
       }
+      if(person.creatorOnly && decision==="yes")guestCredit=answers.player;
       story.splice(page+1,0,[answers.player,"“"+line+"”"],response);
       if (decision === "decline") story.splice(page+3,0,[person.name,"“Thank you for telling me. We can take our time.”",null,true]);
       page++;
@@ -1740,12 +1955,12 @@ const households={
  "Babe. Sniff. You keep stealing my pillow. Can we renegotiate?",
  "You can sleep on my chest.","Awoooo! Deal. Don’t breathe all bouncy this time.",
  "You’re sleeping outside from now on.","Grrrr. Enjoy your cold feet."],"my favorite human","Squeaky toy ambush"],
-"Edward Cullen":[
- ["Edward unfolds a letter sealed in black wax. It’s your grocery list.",
+"Totally Not Edward":[
+ ["Totally Not Edward unfolds a letter sealed in black wax. It’s your grocery list.",
  "You wrote ‘until we run out’ beside the coffee. Do you ever wish our vows had an expiration date?",
  "I’d marry you again every morning.","Then let the sun rise. For once, I’m impatient to see it.",
  "Mostly I wish I’d kept the receipt.","How swiftly you turn eternity into a prison."],
- ["Edward has brought a single rose for every year he hopes to spend with you. The florist is still unloading.",
+ ["Totally Not Edward has brought a single rose for every year he hopes to spend with you. The florist is still unloading.",
  "I booked our anniversary dinner a century in advance. Is that presumptuous?",
  "Only if you forgot my window seat.","I bought the building. The window is yours.",
  "A century with you sounds unbearable.","Then I shall cancel. All one hundred reservations."],"my eternity","A century of receipts"]
@@ -1829,16 +2044,22 @@ function divorceBattle(spouse,proceed){
   portraitBox.textContent=win?"📜":"💀";
   if(win){
    if(!muted){victoryCue.currentTime=0;victoryCue.play().catch(()=>{});}
-   r.married=false;r.earnedRing=true;r.divorced=true;
+   const wasLocked=!unlocked();
+   r.married=false;r.earnedRing=true;r.divorced=true;r.everDivorced=true;
    delete r.weddingDate;delete r.kids;
    saveBook();listPartners();
    node("p",field,"You survived "+signature+". Your marriage to "+spouse.name+" is over. You kept your achievement.");
+   if(wasLocked && unlocked()){
+    node("p",field,"✦ Secret date unlocked! Meet Chloe, the creator of Date Roulette.");
+    buttonFor("Meet Chloe",()=>{close();newDate(creator)});
+   }
    buttonFor("Continue to my date",()=>{close();proceed()}).focus();
   }else{
    node("p",field,spouse.name+" defeated you with "+signature+". The divorce papers remain unsigned.");
    buttonFor("Retry battle",fight).focus();
    buttonFor("Main menu",()=>{close();returnToTitle()});
   }
+  scenePause(field);
  }
  let togglePause=()=>{};
  function fight(){
@@ -2235,10 +2456,15 @@ function divorceBattle(spouse,proceed){
    sfx.forEach(a=>a.pause());togglePause=()=>{};
    d.classList.remove("arena");
    fullscreen.then(owned=>{if(owned&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{})});
-   outcome(won);
+   d.freezeGame=d.resumeGame=d.abortGame=null;
+   if(won!==null)outcome(won);
   }
+  d.abortGame=()=>done(null);
+  d.freezeGame=()=>{if(!paused)togglePause();return paused};
+  d.resumeGame=()=>{if(paused)togglePause()};
+  pause.onclick=openPause;
   togglePause=()=>{
-   if(ending||finale)return;paused=!paused;syncBattleAudio();keys.clear();aim=null;drag=null;
+   paused=!paused;syncBattleAudio();keys.clear();aim=null;drag=null;
    pause.textContent=paused?"▶ Resume":"Ⅱ Pause";
    prev=performance.now();cvs.focus({preventScroll:true});
   };
@@ -2247,6 +2473,7 @@ function divorceBattle(spouse,proceed){
    shieldTime=1;cool=4.5;fx(1,.28);pulse(x,y,"#7fffea");cvs.focus({preventScroll:true});
   }
   listen(window,"keydown",e=>{
+   if(pausedGame)return;
    const key=e.key.toLowerCase();
    if(!["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"," ","p"].includes(key))return;
    e.preventDefault();
@@ -2255,7 +2482,7 @@ function divorceBattle(spouse,proceed){
    keys.add(key);aim=null;
   });
   listen(window,"keyup",e=>keys.delete(e.key.toLowerCase()));
-  listen(document,"visibilitychange",()=>{if(document.hidden&&!paused)togglePause()});
+  listen(document,"visibilitychange",()=>{if(document.hidden&&!paused)openPause()});
   function target(e){
    const r=cvs.getBoundingClientRect();
    aim={x:e.clientX-r.left,y:e.clientY-r.top-(e.pointerType==="touch"?36:0)};
@@ -2545,13 +2772,14 @@ function divorceBattle(spouse,proceed){
  buttonFor("Fight for divorce",fight);
  buttonFor("Stay married",close);
  d.oncancel=e=>{e.preventDefault();if(phase==="intro")close();else if(phase==="fight")togglePause()};
- d.showModal();
+ scenePause(field);d.showModal();
 }
 
 let person, story;
 function newDate(chosen = requested, keepPlace = false) {
   requested = null;
-  const eligible=cast.filter(c=>c!==person&&!record(c).married);
+  if(chosen?.creatorOnly&&!unlocked())return;
+  const eligible=regular.filter(c=>c!==person&&!record(c).married);
   const target=chosen || eligible[Math.floor(Math.random()*eligible.length)] || person || cast[0];
   const spouse=otherSpouse(target);
   if(spouse)return divorceBattle(spouse,()=>newDate(target,keepPlace));
@@ -2583,6 +2811,7 @@ function newDate(chosen = requested, keepPlace = false) {
   const say = (line, choices) => [person.name, "“" + line + "”", choices, true];
   const narrate = line => ["Narrator", line];
   const ask = say;
+  if(person.creatorOnly){story=creatorStory(say,narrate)}else{
   const [setup,excuse] = disasters[person.name];
   const foodMoment = {
     "Alpha Brad":"Brad unscrews a protein shaker and pours out {meal}.",
@@ -2593,7 +2822,7 @@ function newDate(chosen = requested, keepPlace = false) {
     "Murray the Moth":"Murray peels a tiny foil star off a package of {meal} and sticks it to your sleeve.",
     "Truck":"The glove box pops open. A bag labeled “{meal} for {player}” slides out.",
     "Wheezy":"Wheezy’s ears perk up three seconds before the waiter appears with {meal}. Her tail starts thumping against your chair.",
-    "Edward Cullen":"Edward sets down {meal}. He watches you pick up the fork like someone waiting for a verdict."
+    "Totally Not Edward":"Totally Not Edward sets down {meal}. He watches you pick up the fork like someone waiting for a verdict."
   };
   // Personal callbacks and a last word in each character's own scene.
   const [reflection, accept, decline] = [
@@ -2605,7 +2834,7 @@ function newDate(chosen = requested, keepPlace = false) {
     ["He’s written “{green}” under one wing. It takes you a moment to realize he’s studying for this.", "I’ll bring a blanket.", "I think I’ll watch from home."],
     ["Your phone connects to Truck’s stereo. A voice reads out “Biggest turn-ons: {on}.” You yank the cable.", "I’ll bring the popcorn.", "I’m taking the bus home."],
     ["You wrote “{beige}” under beige flags. You might add “pretends to be asleep until somebody opens a bag.” One ear swivels toward your pocket.", "I’ll bring snacks and a blanket.", "I think you and the couch have something special."],
-    ["A note falls from Edward’s pocket. “Avoid: {off}.” The rest is a list of synonyms.", "One song. Just us.", "I’d like a quiet night alone."]
+    ["A note falls from Totally Not Edward’s pocket. “Avoid: {off}.” The rest is a list of synonyms.", "One song. Just us.", "I’d like a quiet night alone."]
   ][cast.indexOf(person)];
   chemistry = 50 + (picnic ? 10 : -10) + (activity ? 10 : -10) + (disaster ? -10 : 10);
   story = [
@@ -2651,7 +2880,7 @@ function newDate(chosen = requested, keepPlace = false) {
         ["I’m keeping this forever.", "Oh, good. I almost kept it myself.", 10],
         ["Did you keep the receipt?", "It was a very strict yard sale.", -5]]);
     const reunion={
-      "Edward Cullen":"I counted the seconds until you returned. Four hundred and twelve. How did you survive the queue?",
+      "Totally Not Edward":"I counted the seconds until you returned. Four hundred and twelve. How did you survive the queue?",
       "Wheezy":"WOOF! You came BACK! I missed you so much I ate your side of the couch. Come sniff what’s left!",
       "Mr. Booger":"Sweetie! I put my wedding ring on a carrot for safekeeping. The carrot has started calling me darling."
     };
@@ -2668,7 +2897,8 @@ function newDate(chosen = requested, keepPlace = false) {
       ])
     );
   }
-  const stoodUp = !record(person).married && round !== datesToMarry && Math.random() < standUpChance;
+  }
+  const stoodUp = !person.creatorOnly && !record(person).married && round !== datesToMarry && Math.random() < standUpChance;
   noShow = stoodUp;
   if (stoodUp) {
     story = [["Stood up 💔", "You wait at {place} for 45 minutes. Your phone finally lights up.\n\nIt’s a notification asking you to rate the parking. {date} never shows.\n\nDate over  ·  0/100"]];
@@ -2709,14 +2939,14 @@ function proposalMatch(options){
   box.id='drMatch';
   box.setAttribute('aria-label','Perfect match');
   node('h2',box,'Perfect match');
-  node('p',box,'Find 8 pairs in 15 turns to say yes. Two flips use one turn.');
+  node('p',box,'Find 8 pairs in 20 turns to say yes. Two flips use one turn.');
   const board=node('div',box);board.className='cards';
-  const info=node('p',box,'0 / 8 pairs · 15 turns');info.setAttribute('role','status');
+  const info=node('p',box,'0 / 8 pairs · 20 turns');info.setAttribute('role','status');
   const skip=node('button',box,'Give my answer');skip.hidden=true;skip.style.display="none";
   const decline=node('button',box,'No, I’m not ready.');
   const symbols=['💍','💌','🌹','🍓','🧸','🎀','🍒','🗝️'];
   const deck=[...symbols,...symbols];
-  let turns=15;
+  let turns=20;
   for(let i=deck.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [deck[i],deck[j]]=[deck[j],deck[i]];
@@ -2773,12 +3003,12 @@ function proposalMatch(options){
         pairs++;turns--;update();
       }else{
         locked=true;turns--;info.textContent="Miss · "+turns+" turns left";
-        timeout=setTimeout(()=>{other.cover();cover();locked=false;update()},670);
+        timeout=pauseTimer(()=>{other.cover();cover();locked=false;update()},670);
       }
     };
     return {card,cover}
   });
-  box.showModal();
+  scenePause(box);box.abortGame=()=>clearTimeout(timeout);box.showModal();
 }
 
 // Run once at the end of an attended date. No-show dates have nobody to animate.
@@ -2858,7 +3088,7 @@ function writeLine(line, last) {
     cancelTyping=null;
     if(!last && earlyExit==="partner"){
       button.textContent="Continue";
-      exitTimer=setTimeout(()=>{if(earlyExit==="partner" && page===0 && !switching){page++;showPage()}},2700);
+      exitTimer=pauseTimer(()=>{if(earlyExit==="partner" && page===0 && !switching){page++;showPage()}},2700);
     }
     if(!last && story[page]?.[2]){
       const choices=story[page][2];
@@ -2873,6 +3103,7 @@ function writeLine(line, last) {
   button.textContent = "Show line";
   finishLine = reveal;
   function type() {
+    if(pausedGame){timer=setTimeout(type,60);return}
     if (i >= letters.length) return reveal();
     const glyph = letters[i++];
     glyph.style.visibility = "visible";
@@ -2909,7 +3140,7 @@ function showPage() {
       credited = true;
       saveBook();
     }
-    display += r.married ? "\n💍 Married · " + r.dates + " dates together" + (marriedDates(r)<2 ? "\n" + marriedDates(r) + "/2 married dates before the big question" : "") :
+    display += person.creatorOnly ? "\n✦ Secret date complete · Thanks for playing!" : r.married ? "\n💍 Married · " + r.dates + " dates together" + (marriedDates(r)<2 ? "\n" + marriedDates(r) + "/2 married dates before the big question" : "") :
       r.dates >= datesToMarry ? "\nYou can keep dating without getting married." :
       "\n♡ " + r.dates + "/" + datesToMarry + " dates toward marriage";
   }
@@ -3023,10 +3254,10 @@ const familyLines = {
   "Camille":"Mon amour, I caught myself writing a lullaby zis morning. Would you like to have children?",
   "Murray the Moth":"You know that little nightlight we bought? I keep picturing it in a nursery. Do you want kids?",
   "Mr. Booger":"I left a blank page in the album for first steps. We could also use it for vacation photos. Do you want kids?",
-  "Edward Cullen":"For once, I’d rather ask than read your mind. Would you like to have children with me?"
+  "Totally Not Edward":"For once, I’d rather ask than read your mind. Would you like to have children with me?"
 };
 function askFamily(c,during=false) {
-  if (!c || marriedDates(record(c))<(during?1:2)) return;
+  if (!c || c.creatorOnly || marriedDates(record(c))<(during?1:2)) return;
   if (switching || document.querySelector('#familyChoice,#drMovie')) return;
   stopVoice();
   const q=document.createElement('dialog');
@@ -3069,7 +3300,7 @@ function askFamily(c,during=false) {
       showPage();
     }
   };
-  document.body.append(q);q.showModal();speak(c);
+  scenePause(q);document.body.append(q);q.showModal();speak(c);
 }
 function launchEnding(c,kids) {
   const savedTrack=track;
@@ -3092,14 +3323,14 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v4.3");
+const releaseBadge = node("small",game,"♥ Date Roulette · v4.7");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
 document.getElementById("scriptStatus")?.remove();
 function refreshEndings(){
   endingTools.replaceChildren();
-  const eligible=cast.filter(c=>marriedDates(record(c))>=2);
+  const eligible=regular.filter(c=>marriedDates(record(c))>=2);
   function shortcut(label,c) {
     const b=node('button',endingTools,label);
     b.type='button'; b.style.cssText='display:block;width:100%;margin:12px auto;padding:12px;border-radius:18px;background:#951343;color:white;font:bold 16px system-ui;cursor:pointer';
@@ -3227,7 +3458,7 @@ window.homeMovie = function(o={}) {
  Promise.all(ready).then(()=>{
   if(scenes.some(row=>!row.some(([id])=>cache[id])))throw Error();
   if(!dialog.open)return;
-  if(o.kids!==undefined)play();
+  if(o.kids!==undefined){if(pausedGame)dialog.deferPlay=true;else play()}
   btn('go').disabled=false;btn('go').textContent='▶ Play our movie';
  }).catch(()=>note.textContent='Photo files missing. Check the montage folder next to your HTML file.');
  function shot([id,cy,one,two,kid]){
@@ -3303,7 +3534,15 @@ window.homeMovie = function(o={}) {
   $('.player').hidden=true;$('.prep').hidden=false;
   btn('go').textContent='Play from start';
  };
- btn('pause').onclick=()=>{
+ scenePause($('.prep'));
+ dialog.freezeGame=()=>{if(!paused){dialog.fromPlayback=true;toggleMovie()}};
+ dialog.resumeGame=()=>{if(dialog.deferPlay){dialog.deferPlay=false;play()}else if(dialog.fromPlayback){dialog.fromPlayback=false;toggleMovie()}};
+ dialog.abortGame=()=>{
+   paused=true;cancelAnimationFrame(frame);music.pause();
+   entering.then(owned=>{if(owned&&document.fullscreenElement===root)document.exitFullscreen().catch(()=>{})});
+ };
+ btn('pause').onclick=openPause;
+ function toggleMovie(){
   if(finished)return;
   paused=!paused;btn('pause').textContent=paused?'Resume':'Pause';
   if(paused){cancelAnimationFrame(frame);music.pause()}
