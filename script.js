@@ -25,10 +25,10 @@ const backgrounds = {
 };
 const lists = {
   place: Object.keys(backgrounds),
-  look: ["suspiciously elegant", "visibly nervous", "unreasonably tall", "oddly familiar", "immaculately dressed"],
-  comparison: ["a shrimp about to defend its thesis", "a divorced dad waiting for his turn at karaoke", "a haunted doll pretending it hasn’t moved", "a pigeon trying to look busy", "a wedding cake in a wind tunnel"],
-  gift: ["a tiny silver spoon", "a single ravioli in a ring box", "a laminated four-leaf clover", "a key to a storage unit in Ohio"],
-  witness: ["a goose in a little vest", "the entire local chess club", "a man carrying a full-length mirror", "a magician you vaguely recognize"]
+  look: ["suspiciously elegant", "visibly nervous", "unreasonably tall", "oddly familiar", "immaculately dressed", "weirdly moist"],
+  comparison: ["a rat dragging an entire slice of pizza down the subwway stairs", "a gas station boner pill", "a girl with blue hair and pronouns", "a guy who says The Godfather 'insists upon itself'", "a Discord mod who hasn't seen natural sunlight since 2019", "a evil twink on poppers", "a theater kid who still wears skinny jeans like it's still 2015", "a deviantart furry inflation art page", "a guy with a foot fetish", "a Canadian Strip club"],
+  gift: ["a singular tiny spoon", "a Family Guy DVD box set", "a key to a storage unit in Ohio", "a baja blast", "a grilled cheese", "a fursuit with huge boobs", "a sonichu medalion", "a leash and collar", "the offical Dwayne the Rock Johnson butt plug", "a 500 pound Gorilla", "Up dog", "a bottle of pee"],
+  witness: ["a rat in a little hat", "the entire local alcoholics anonymous group", "a super fat cat", "a furry femboy", "a furry puppygirl", "a ebay scalper", "a group of drunk white girls", "a whole stampede of wild horses", "a herd of chuds", "a group of drag queens having brunch", "ASMR mommies"]
 };
 // Change to 0 to disable no-shows, or 1 to test one every time.
 const standUpChance = 0.10;
