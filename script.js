@@ -932,11 +932,6 @@ let canResume = false;
 // Pause the active scene without losing its place.
 const mainExtras=node("div",panel);
 mainExtras.id="titleOptions";
-const secrets=node("details",mainExtras);
-secrets.className="secretBook";
-const trackerTitle=node("summary",secrets);
-const trackerText=node("p",secrets);
-const exitButton=node("button",mainExtras,"Exit game");
 const pauseButton=node("button",document.body,"Ⅱ Pause");
 pauseButton.id="pauseDate";
 const menu=node("dialog",document.body);
@@ -946,7 +941,6 @@ const heading=node("h2",menu,"Paused");heading.id="pauseHeading";
 const note=node("p",menu);
 const resume=node("button",menu,"▶ Resume");
 const titleOption=node("button",menu,"Main title");
-const leave=node("button",menu,"Exit game");
 style.textContent+=`
 #pauseDate{display:none;position:fixed;right:135px;top:12px;z-index:52;padding:8px 13px;color:white;background:#591338ee;border:1px solid #ffcada;border-radius:24px;cursor:pointer;font:600 14px system-ui}
 body:has(#game.playing) #pauseDate{display:block}
@@ -955,9 +949,7 @@ body:has(#game.playing) #pauseDate{display:block}
 #titleOptions{margin:16px auto 0;text-align:center}
 #titleOptions>button,#pauseMenu button,.drPauseSmall{display:block;margin:10px auto 0;padding:11px 22px;background:#fff6f4;color:#89143d;border:1px solid #b73762;box-shadow:0 3px #972247;border-radius:22px;font:bold 15px system-ui;cursor:pointer}
 #titleOptions>button{border:0;background:none;box-shadow:none;text-decoration:underline;margin-top:5px}
-.secretBook,#secretNote{border:1px dashed #db7699;background:#fff2f6;border-radius:17px;padding:10px 14px;font:15px/1.4 system-ui;color:#781536;margin:10px auto;max-width:370px}
-.secretBook summary{cursor:pointer;font-weight:700}
-#titleOptions .secretBook p{font:15px/1.45 system-ui;margin:7px}
+#secretNote{border:1px dashed #db7699;background:#fff2f6;border-radius:17px;padding:10px 14px;font:15px/1.4 system-ui;color:#781536;margin:10px auto;max-width:370px}
 #pauseMenu{margin:auto;width:min(90vw,390px);border:3px solid #fff0e2;box-sizing:border-box;border-radius:26px;padding:28px;background:#fff8ef;box-shadow:0 0 0 3px #b52959;color:#771638;text-align:center;font:16px/1.5 system-ui}
 #pauseMenu::backdrop{background:#20071dd1;backdrop-filter:blur(5px)}
 #pauseMenu h2{font:bold italic 36px Georgia;color:#ac174c;margin:0}
@@ -966,9 +958,9 @@ body:has(#game.playing) #pauseDate{display:block}
 #pauseMenu [hidden]{display:none!important}
 #pauseMenu button:hover,#pauseMenu button:focus-visible{outline:3px solid #fb99b8}
 `;
-let frozen=[],quiet=[],exited=false;
+let frozen=[],quiet=[];
 function openPause(){
- if(menu.open||switching||exited)return;
+ if(menu.open||switching)return;
  const scene=document.querySelector('dialog[open]');
  if(scene?.freezeGame && scene.freezeGame()===false)return;
  pausedGame=true;
@@ -978,11 +970,11 @@ function openPause(){
  quiet.forEach(a=>a.pause());
  heading.textContent="Paused";
  note.textContent="Returning to the title ends the current scene. Completed dates stay saved.";
- resume.hidden=leave.hidden=false;titleOption.textContent="Main title";
+
  menu.showModal();resume.focus();
 }
 function unpause(){
- if(exited){toTitle();return}
+
  menu.close();pausedGame=false;
  frozen.forEach(a=>{if(a.playState==="paused")a.play()});
  document.querySelector('dialog[open]')?.resumeGame?.();
@@ -998,18 +990,10 @@ function clearScene(){
  victoryCue.pause();stopCamera();stopVoice();setTrack("");
 }
 function toTitle(){
- clearScene();menu.close();pausedGame=exited=false;returnToTitle();
-}
-function exitGame(){
- pausedGame=exited=true;clearScene();resetExtras();
- if(window.opener&&window.top===window.self)window.close();
- heading.textContent="Thanks for playing ♥";
- note.textContent="You can close this tab or return to the title.";
- resume.hidden=leave.hidden=true;titleOption.textContent="Return to title";
- if(!menu.open)menu.showModal();titleOption.focus();
+ clearScene();menu.close();pausedGame=false;returnToTitle();
 }
 pauseButton.onclick=openPause;
-resume.onclick=unpause;leave.onclick=exitButton.onclick=exitGame;
+resume.onclick=unpause;
 titleOption.onclick=toTitle;
 menu.oncancel=e=>{e.preventDefault();unpause()};
 document.addEventListener("keydown",e=>{
@@ -1038,9 +1022,9 @@ const credits=node("dialog",document.body);
 credits.id="drCredits";
 credits.setAttribute("aria-labelledby","creditsName");
 const creditsLink=node("button",mainExtras,"Credits");
-exitButton.before(creditsLink);
+
 const pauseCredits=node("button",menu,"Credits");
-leave.before(pauseCredits);
+
 const backCredits=node("button",credits,"×");
 backCredits.setAttribute("aria-label","Close credits");
 node("small",credits,"♥   DATE ROULETTE   ♥");
@@ -1098,19 +1082,9 @@ function completedRoute(c){
  return Boolean(r && (r.divorced || r.everDivorced));
 }
 function unlocked(){return regular.every(completedRoute)}
-function refreshTracker(){
- const count=regular.filter(completedRoute).length;
- const ready=unlocked();
- trackerTitle.textContent="✦ Secret date · "+count+" / "+regular.length+(ready?" · Unlocked!":"");
- trackerText.replaceChildren();
- node("strong",trackerText,ready?"Chloe · Creator date":"Marry and divorce every regular character.");
- for(const c of regular){
-  const r=book[c.file];
-  const line=node("span",trackerText);
-  line.style.cssText="display:block;text-align:left;margin:4px 0;font-size:14px";
-  line.textContent=(completedRoute(c)?"✓ ":r?.married?"💍 ":"○ ")+c.name+(completedRoute(c)?" · Complete":r?.married?" · Married":"");
- }
- secretNote.textContent=ready?"✦ Secret unlocked! Pick Chloe under “Who would you like to meet?” This date has no marriage route.":"✦ Secret date · "+count+" / "+regular.length+" divorces. See the title screen for your checklist.";
+function refreshUnlock(){
+ secretNote.hidden=!unlocked();
+ secretNote.textContent=secretNote.hidden?"":"✦ Secret unlocked! Pick Chloe under “Who would you like to meet?” This date has no marriage route.";
 }
 function creatorStory(say,narrate){
  const again=record(creator).dates>0;
@@ -1135,7 +1109,7 @@ function creatorStory(say,narrate){
 }
 
 function renderBook() {
-  refreshTracker();
+  refreshUnlock();
   const seen = cast.filter(c => (!c.creatorOnly||unlocked()) && record(c).dates > 0);
   const won = seen.filter(c => record(c).married || record(c).earnedRing).length;
   albumTitle.textContent = "♡ Date diary  ·  " + seen.length + "/" + (unlocked()?cast.length:regular.length) + " met" + (won ? "  ·  💍 " + won + " earned" : "");
@@ -1384,7 +1358,7 @@ function listPartners() {
   for (const c of cast) if (c.creatorOnly?unlocked():record(c).dates) {
     returnTo.append(new Option((c.creatorOnly?"✦ Chloe · Secret date":c.name) + " · Date #" + (record(c).dates+1),c.file));
   }
-  refreshTracker();
+  refreshUnlock();
   const spouse=otherSpouse(null);
   if(spouse){
     returnTo.options[0].textContent="Date someone else · Divorce battle";
@@ -3323,7 +3297,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v4.7");
+const releaseBadge = node("small",game,"♥ Date Roulette · v4.8");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
