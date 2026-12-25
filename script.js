@@ -57,6 +57,7 @@ let track = "";
 let muted = false;
 // One voice clip per spoken line. Keep the background track running underneath.
 const voices = {
+  "biblicalangel.png": "angeltalking.mp3",
   "Murraythemoth.png": "murrythemothtalking.mp3",
   "edward.webp": "edwardtalking.mp3",
   "mr.booger 2.png": ["mr.boogertalking1.mp3", "mr.boogertalking2.mp3", "mr.boogertalking3.mp3"],
@@ -1176,17 +1177,17 @@ function creatorStory(say,narrate){
  chemistry=55;
  return [
   narrate(again?"At {place}, Chloe has saved your usual seat. There’s a sticky note on it that says PLAYER ONE.":"At {place}, a girl with a laptop is frantically deleting a button labeled ‘TENTH WEDDING.’"),
-  say(again?"Hey, {player}! I patched the bug where you could marry a truck. Kidding. That’s a feature.":"Hi, {player}. I’m Chloe. I made Date Roulette. It was supposed to take me one day."),
+  say(again?"Hey, {player}! I patched the bug where you could marry a truck. Kidding. That’s a feature.":"Hi, {player}. I’m Chloe. I made Date Roulette. it's based off a silly project I made for coding practice so I  decided to make it into a game"),
   say(again?"I’m working on a sequel. What should I call it?":"You beat nine divorce battles just to meet me. What was the hardest part?",again?[
     ["Date Roulette 2. The prenup strikes back.","I’m putting you in the credits.",15],
     ["Maybe stop making games.","That’s a really long title.",-15]]:[
-    ["Explaining my browser history.","Try explaining the asset folder to your dad.",15],
-    ["Sitting through all that dialogue.","I’m adding an unskippable monologue just for you.",-15]]),
+    ["Explaining my browser history.","teheh, not bad I like that one",15],
+    ["Sitting through all that dialogue. it was kinda cringe","I’m adding an unskippable monologue just for you.",-15]]),
   narrate("Chloe orders {food} for you and turns her laptop around. Your questionnaire is open."),
   say("Okay. You put down {hobby}. How do we turn that into a minigame?",[
    ["Add a boss battle. Obviously.","See? You get it. That’s how the divorce thing happened.",15],
-   ["Please never touch a keyboard again.","Fine. I’ll finish this on my phone.",-10]]),
-  say("One tiny detail. I’m the developer, so I’m off the marriage menu. Wanna stay for the credits?",[
+   ["Please never touch a keyboard again.","Wow, says the person who's decided to beat the game, like you know you could've just stopped playing at any point right?",-10]]),
+  say("One tiny detail. I’m the developer and I already have a loving boyfriend I wanna marry, so I’m off the marriage menu. Wanna stay for the credits?",[
    ["Only if I get a playtester credit.","Chloe types your name into the credits. You’re listed under ‘Emotional QA.’",0,"yes"],
    ["I’m going home before you add a sequel.","Chloe waves goodbye. Behind her, a new project is already compiling.",0,"no"]]),
   ["Date results",""]
@@ -3382,7 +3383,7 @@ function launchEnding(c,kids) {
 // Direct access for returning players, including older five-date saves.
 const endingTools=document.createElement('div');
 form.prepend(endingTools);
-const releaseBadge = node("small",game,"♥ Date Roulette · v4.9");
+const releaseBadge = node("small",game,"♥ Date Roulette · v4.9.1");
 releaseBadge.style.cssText="display:block; margin:16px auto 0; color:#8b1542;font: bold 14px system-ui";
 style.textContent+="#game.vn .drRelease{display:none!important}";
 releaseBadge.className="drRelease";
