@@ -50,6 +50,20 @@ function mixLevel(group,base){
  return prefs.master/100*Math.min(1,base*prefs[group]/70);
 }
 
+const cricketCue = new Audio("assets/audio/crickets.mp3");
+cricketCue.preload="auto";
+function hushCrickets(){
+  cricketCue.pause();
+  cricketCue.currentTime=0;
+  updateMusicButton();
+}
+function playCrickets(){
+  if(!noShow || muted || pausedGame)return;
+  cricketCue.volume=mixLevel("effects",.7);
+  cricketCue.currentTime=0;
+  cricketCue.play().then(updateMusicButton).catch(updateMusicButton);
+}
+cricketCue.onended=updateMusicButton;
 const music = new Audio();
 music.loop = true;
 music.volume = mixLevel("music",.32);
@@ -128,8 +142,8 @@ musicButton.type = "button";
 musicButton.id = "musicToggle";
 document.body.append(musicButton);
 function updateMusicButton() {
-  musicButton.hidden = !track && !voice && !muted;
-  musicButton.textContent = muted || (music.paused && !voice) ? "♫ Play music" : "♫ Mute";
+  musicButton.hidden = !track && !voice && !muted && cricketCue.paused;
+  musicButton.textContent = muted || (music.paused && !voice && cricketCue.paused) ? "♫ Play music" : "♫ Mute";
 }
 function playMusic() {
   if(pausedGame)return;
@@ -162,8 +176,8 @@ function setTrack(file) {
   updateMusicButton();
 }
 musicButton.onclick = () => {
-  muted = !muted && (!music.paused || !!voice || affectionSounds.some(a=>!a.paused));
-  if (muted) { music.pause(); stopVoice(); affectionSounds.forEach(a=>a.pause()); }
+  muted = !muted && (!music.paused || !cricketCue.paused || !!voice || affectionSounds.some(a=>!a.paused));
+  if (muted) { hushCrickets(); music.pause(); stopVoice(); affectionSounds.forEach(a=>a.pause()); }
   else playMusic();
   updateMusicButton();
 };
@@ -985,7 +999,7 @@ function openPause(){
  pausedGame=true;
  frozen=document.getAnimations().filter(a=>a.playState==="running");
  frozen.forEach(a=>a.pause());
- quiet=[music,voice,victoryCue,...affectionSounds].filter(a=>a&&!a.paused);
+ quiet=[music,voice,victoryCue,cricketCue,...affectionSounds].filter(a=>a&&!a.paused);
  quiet.forEach(a=>a.pause());
  heading.textContent="Paused";
  note.textContent="Returning to the title ends the current scene. Completed dates stay saved.";
@@ -1077,6 +1091,7 @@ function syncPrefs(){
  music.volume=mixLevel("music",.32);
  if(voice)voice.volume=mixLevel("voices",.75);
  affectionSounds.forEach(a=>a.volume=mixLevel("effects",.72));
+ cricketCue.volume=mixLevel("effects",.7);
  victoryCue.volume=mixLevel("effects",.8);
  prefsHint.textContent=(sessionPrefs?"Changes last for this session. ":"")+(muted?"Sound is muted in the game. ":"")+(systemMotion.matches?"Reduced motion is on in your device settings.": "Reduced motion softens battle effects and skips transitions.");
 }
@@ -1278,6 +1293,7 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
+  hushCrickets();
   familyAnswer=undefined;
   familyAsked=false;
   clearFeedback();
@@ -2837,6 +2853,12 @@ function divorceBattle(spouse,proceed){
 
 let person, story;
 function newDate(chosen = requested, keepPlace = false) {
+  if(switching)return;
+  hushCrickets();
+  const openMatch=()=>startMatch(chosen,keepPlace);
+  return transition(openMatch,true);
+}
+function startMatch(chosen,keepPlace) {
   requested = null;
   if(chosen?.creatorOnly&&!unlocked())return;
   const eligible=regular.filter(c=>c!==person&&!record(c).married);
@@ -3222,14 +3244,15 @@ function showPage() {
 }
 // Screen transitions. Only the questionnaire and date reveal use these.
 let switching = false;
-async function transition(openScreen) {
+async function transition(openScreen, meeting=false) {
   if (switching) return;
   if (!game.animate || lessMotion()) {
     openScreen();
+    if(meeting && noShow && !document.querySelector("#drDuel"))playCrickets();
     return;
   }
   switching = true;
-  const meeting = openScreen === newDate;
+
   const ceremony = openScreen === weddingScene;
   const curtain = document.createElement("div");
   curtain.setAttribute("aria-hidden", "true");
@@ -3249,6 +3272,7 @@ async function transition(openScreen) {
   try {
     await curtain.animate([hidden, visible], {duration:300, easing:"ease-in-out"}).finished;
     openScreen();
+    if(meeting && document.querySelector("#drDuel"))return;
     if (!meeting) game.scrollIntoView({block:"start"});
     await heart.animate([
       {transform:"scale(1)"}, {transform:"scale(1.28)"}, {transform:"scale(1)"}
@@ -3258,7 +3282,10 @@ async function transition(openScreen) {
   } finally {
     curtain.remove();
     switching = false;
-    if (meeting) enterStage();
+    if (meeting && !document.querySelector("#drDuel")) {
+      enterStage();
+      if(noShow)playCrickets();
+    }
     if (ceremony) speak(person);
     if (queuedLine) { queuedLine(); queuedLine = null; }
   }
@@ -3270,7 +3297,7 @@ form.addEventListener("submit", event => {
   notice.textContent = photoURL ? "Portrait ready ♥" : "";
   answers = Object.fromEntries(new FormData(form));
   requested = cast.find(c => c.file === returnTo.value);
-  transition(newDate);
+  newDate();
 });
 function openQuestions(event) {
   event.preventDefault();
