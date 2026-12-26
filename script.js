@@ -648,6 +648,11 @@ function speakChloe(line){
     if(chloeTalk)portrait.src=portrait.src===chloeRest?chloeTalk:chloeRest;
   },150);
 }
+// Version the requested URL, keeping save keys and audio mappings unchanged.
+function portraitFile(name) {
+  const version = name==="horse.png" || name==="wheezy.png" ? "?v=fullbody52" : "";
+  return encodeURIComponent(name)+version;
+}
 function showPortrait(person, stoodUp) {
   clearChloe();
   portrait.classList.toggle("pugPortrait",person.file==="wheezy.png");
@@ -667,7 +672,7 @@ function showPortrait(person, stoodUp) {
   const names = person.creatorOnly ? ["Chloe1.png","chloe.png","chloe.webp","chloe.jpg","Chloe2.png"] : person.file === "edward.webp"
     ? ["edward.webp", "edwardfromtwilight.png"] : [person.file];
   const paths = names.flatMap(name => ["assets/characters/", "characters/", ""]
-    .map(folder => folder + encodeURIComponent(name)));
+    .map(folder => folder + portraitFile(name)));
   function load() {
     if (!paths.length) {
       fallback.hidden = false;
@@ -2145,7 +2150,7 @@ function divorceBattle(spouse,proceed){
  const portraitBox=node("div",d);portraitBox.className="boss";
  const pic=node("img",portraitBox);pic.alt=spouse.name;
  const files=[spouse.file];if(spouse.file==="edward.webp")files.push("edwardfromtwilight.png");
- const paths=files.flatMap(f=>["assets/characters/","characters/",""].map(p=>p+encodeURIComponent(f)));
+ const paths=files.flatMap(f=>["assets/characters/","characters/",""].map(p=>p+portraitFile(f)));
  pic.onerror=()=>{if(paths.length)pic.src=paths.shift();else portraitBox.textContent=spouse.icon};
  pic.src=paths.shift();
  const field=node("div",d);
@@ -3437,7 +3442,7 @@ function launchEnding(c,kids) {
   const sources=[];
   if(c===person && !portrait.hidden && portrait.getAttribute('src'))sources.push(portrait.src);
   const names=c.file==='edward.webp'?[c.file,'edwardfromtwilight.png']:[c.file];
-  for(const f of names)for(const dir of ['assets/characters/','characters/',''])sources.push(dir+encodeURIComponent(f));
+  for(const f of names)for(const dir of ['assets/characters/','characters/',''])sources.push(dir+portraitFile(f));
   window.homeMovie({
     kids, photo:photoURL, player:form.hidden?answers.player:new FormData(form).get('player'),
     name:c.name,file:c.file,icon:c.icon,partners:[...new Set(sources)], muted,
