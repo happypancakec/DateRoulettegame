@@ -613,7 +613,44 @@ function showBackground(place) {
   }
   tryNext();
 }
+// Chloe1 is the resting pose. Only Chloe's own dialogue animates.
+let chloeRest="", chloeTalk="", chloeClock=0, chloeLoader=null;
+function stopChloe(){
+  clearInterval(chloeClock);
+  chloeClock=0;
+  if(chloeRest && portrait.src!==chloeRest)portrait.src=chloeRest;
+}
+function clearChloe(){
+  stopChloe();
+  chloeRest=chloeTalk="";
+  chloeLoader=null;
+}
+function prepareChloe(){
+  portrait.onload=portrait.onerror=null;
+  chloeRest=portrait.src;
+  if(!chloeRest.endsWith("/Chloe1.png"))return;
+  const img=new Image();
+  chloeLoader=img;
+  img.onload=()=>{if(chloeLoader===img)chloeTalk=img.src};
+  img.src=new URL("Chloe2.png",chloeRest).href;
+}
+function speakChloe(line){
+  if(lessMotion())return;
+  let elapsed=0;
+  const duration=Math.max(900,Math.min(4700,line.length*32));
+  chloeClock=setInterval(()=>{
+    if(pausedGame || switching)return;
+    elapsed+=150;
+    if(lessMotion() || (prefs.speed==="Instant" ? elapsed>=duration : !finishLine)){
+      stopChloe();
+      return;
+    }
+    if(chloeTalk)portrait.src=portrait.src===chloeRest?chloeTalk:chloeRest;
+  },150);
+}
 function showPortrait(person, stoodUp) {
+  clearChloe();
+  portrait.classList.toggle("pugPortrait",person.file==="wheezy.png");
   if (entrance) entrance.cancel();
   entrance = null;
   readyToEnter = false;
@@ -627,7 +664,7 @@ function showPortrait(person, stoodUp) {
   if (stoodUp) return;
   portrait.alt = person.name;
   if (!person.file) { fallback.hidden = false; portraitReady(); return; }
-  const names = person.creatorOnly ? ["chloe.png","chloe.webp","chloe.jpg"] : person.file === "edward.webp"
+  const names = person.creatorOnly ? ["Chloe1.png","chloe.png","chloe.webp","chloe.jpg","Chloe2.png"] : person.file === "edward.webp"
     ? ["edward.webp", "edwardfromtwilight.png"] : [person.file];
   const paths = names.flatMap(name => ["assets/characters/", "characters/", ""]
     .map(folder => folder + encodeURIComponent(name)));
@@ -645,9 +682,9 @@ function showPortrait(person, stoodUp) {
     const tall = person.file === "edward.webp" && portrait.naturalHeight > 2 * portrait.naturalWidth;
     portrait.style.transformOrigin = "center top";
     // Tune these numbers to change the framing for individual cutouts.
-    const zoom = [1.57,1.17,1.49,0.96,1.34,1.32,1.13,1.36,tall ? 2.55 : 1.4,1.18];
-    const lift = person.file === "horse.png" ? "translateY(-3%) " : "";
-    portrait.style.transform = lift + "scale(" + zoom[cast.indexOf(person)] + ")";
+    const zoom = [1.57,1.17,1.49,1.15,1.34,1.32,1.13,1,tall ? 2.55 : 1.4,1.18];
+    if(person.creatorOnly)prepareChloe();
+    portrait.style.transform = "scale(" + zoom[cast.indexOf(person)] + ")";
     portrait.hidden = false;
     portraitReady();
   };
@@ -744,6 +781,7 @@ button.before(replies);
 style.textContent += `
 #game.vn .stage { min-height:230px; }
 #game.vn #character { object-position:center top; inset:3% 2% auto; width:96%;height:97% }
+#game.vn:not(.ceremony) #character.pugPortrait {object-position:center bottom;height:91%;top:5%}
 #game.vn .cafe { position:absolute; bottom:0; left:50%; transform:translateX(-50%);
  width:min(98%,1440px);height:clamp(50px,10%,106px);pointer-events:none; }
 .cafe svg { position:absolute;left:0;top:0;width:100%;height:155%;filter:drop-shadow(0 8px 8px #17090855) }
@@ -1293,6 +1331,7 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
+  clearChloe();
   hushCrickets();
   familyAnswer=undefined;
   familyAsked=false;
@@ -3163,6 +3202,7 @@ function writeLine(line, last) {
   let i = 0, timer;
   cancelTyping=()=>{clearTimeout(timer);finishLine=queuedLine=cancelTyping=null};
   function reveal() {
+    stopChloe();
     clearTimeout(timer);
     while (i < letters.length) letters[i++].style.visibility = "visible";
     button.textContent = last ? "Spin again!" : "Next ♥";
@@ -3196,6 +3236,7 @@ function writeLine(line, last) {
 }
 textBox.onclick = () => { if (!switching && finishLine) finishLine(); };
 function showPage() {
+  stopChloe();
   if(!noShow && page===story.length-1 && !game.classList.contains('dateOver'))return walkOff();
   if(story[page][4]==="family" && !familyAsked){
     familyAsked=true;
@@ -3227,6 +3268,7 @@ function showPage() {
       "\n♡ " + r.dates + "/" + datesToMarry + " dates toward marriage";
   }
   writeLine(display, last);
+  if(person.creatorOnly && spoken && !last)speakChloe(display);
   button.onclick = () => {
     if (switching) return;
     if (finishLine) return finishLine();
