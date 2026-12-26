@@ -786,7 +786,7 @@ button.before(replies);
 style.textContent += `
 #game.vn .stage { min-height:230px; }
 #game.vn #character { object-position:center top; inset:3% 2% auto; width:96%;height:97% }
-#game.vn:not(.ceremony) #character.pugPortrait {object-position:center bottom;height:91%;top:5%}
+#game.vn:not(.ceremony) #character.pugPortrait {object-position:center top;height:130%;top:15%}
 #game.vn .cafe { position:absolute; bottom:0; left:50%; transform:translateX(-50%);
  width:min(98%,1440px);height:clamp(50px,10%,106px);pointer-events:none; }
 .cafe svg { position:absolute;left:0;top:0;width:100%;height:155%;filter:drop-shadow(0 8px 8px #17090855) }
