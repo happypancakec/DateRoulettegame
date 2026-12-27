@@ -509,7 +509,10 @@ function enterStage() {
   readyToEnter = false;
   actor.style.visibility = "visible";
   if (page !== 0 || !actor.animate || lessMotion()) return;
-  // Four strides from the left. Truck rolls in and brakes instead.
+  if(tableDialogue.seated(person)){
+    entrance=actor.animate([{opacity:0},{opacity:1}],{duration:420});
+    return;
+  }
   const truck = person.file === "truck.png";
   const frames = [];
   for (let i = 0; i <= 8; i++) {
@@ -786,7 +789,7 @@ button.before(replies);
 style.textContent += `
 #game.vn .stage { min-height:230px; }
 #game.vn #character { object-position:center top; inset:3% 2% auto; width:96%;height:97% }
-#game.vn:not(.ceremony) #character.pugPortrait {object-position:center top;height:130%;top:15%}
+#game.vn:not(.ceremony) #character.pugPortrait {object-position:center bottom;height:91%;top:5%}
 #game.vn .cafe { position:absolute; bottom:0; left:50%; transform:translateX(-50%);
  width:min(98%,1440px);height:clamp(50px,10%,106px);pointer-events:none; }
 .cafe svg { position:absolute;left:0;top:0;width:100%;height:155%;filter:drop-shadow(0 8px 8px #17090855) }
@@ -1266,7 +1269,7 @@ function renderBook() {
     if (canResume && c !== person) {
       const resume = document.createElement("button");
       resume.type = "button";
-      resume.textContent = "Date #" + (r.dates + 1);
+      resume.textContent = (r.married?"Married date #":"Date #") + ((r.married?marriedDates(r):r.dates)+1);
       resume.onclick = () => { if (canResume && !switching) newDate(c); };
       row.append(resume);
     }
@@ -1474,7 +1477,7 @@ function resultActions() {
   }
   if(person.creatorOnly && !earlyExit && guestCredit)action("♥ View credits",showCredits,true);
   if(earlyExit)action("Try again with "+person.name,()=>newDate(person));
-  else action((r.married ? "Married date" : "Date") + " #" + (r.dates+1) + " with " + person.name, () => newDate(person));
+  else action((r.married ? "Married date" : "Date") + " #" + ((r.married?marriedDates(r):r.dates)+1) + " with " + person.name, () => newDate(person));
   action(r.married?"⚔ Divorce & roll again":"🎲 Roll someone else", () => newDate());
 }
 function familiarFace() {
@@ -1502,7 +1505,7 @@ function listPartners() {
   returnTo.replaceChildren();
   returnTo.append(new Option("Surprise me!", ""));
   for (const c of cast) if (c.creatorOnly?unlocked():record(c).dates) {
-    returnTo.append(new Option((c.creatorOnly?"✦ Chloe · Secret date":c.name) + " · Date #" + (record(c).dates+1),c.file));
+    returnTo.append(new Option((c.creatorOnly?"✦ Chloe · Secret date":c.name) + (record(c).married?" · Married date #":" · Date #") + ((record(c).married?marriedDates(record(c)):record(c).dates)+1),c.file));
   }
   refreshUnlock();
   const spouse=otherSpouse(null);
@@ -1955,11 +1958,11 @@ function offerReplies(options) {
   for (const [line, reaction, points, decision] of order) {
     const reply = document.createElement("button");
     reply.type = "button";
-    reply.textContent = line;
+    reply.textContent = line.replace(/\{(\w+)\}/g,(_,key)=>answers[key]??rolled[key]??"");
     reply.onclick = () => {
       if (switching || here !== page || replies.hidden || reply.parentNode !== replies) return;
       if (decision === "marry") { marry(); return; }
-      if (round === 2 && secondMemory === null) {
+      if (round === 2 && secondMemory === null && (!tableDialogue.has(person.name) || page===story.findIndex(row=>row[2]))) {
         // Use the original reply, not its shuffled screen position.
         const original=story[page][2].findIndex(option => option[0] === line);
         if(original>=0)secondMemory=original;
@@ -1979,7 +1982,7 @@ function offerReplies(options) {
           return;
         }
       }
-      const response = decision ? ["Narrator",reaction] : [person.name,"“"+reaction+"”",null,true];
+      const response = decision && !(decision==="decline" && tableDialogue.has(person.name)) ? ["Narrator",reaction] : [person.name,"“"+reaction+"”",null,true];
       if (decision) {
         const score=dateTotal();
         const status=decision==="decline"?"You chose to take things slowly." :
@@ -1990,7 +1993,7 @@ function offerReplies(options) {
       }
       if(person.creatorOnly && decision==="yes")guestCredit=answers.player;
       story.splice(page+1,0,[answers.player,"“"+line+"”"],response);
-      if (decision === "decline") story.splice(page+3,0,[person.name,"“Thank you for telling me. We can take our time.”",null,true]);
+      if (decision === "decline" && !tableDialogue.has(person.name)) story.splice(page+3,0,[person.name,"“Thank you for telling me. We can take our time.”",null,true]);
       page++;
       showPage();
     };
@@ -2919,6 +2922,11 @@ function startMatch(chosen,keepPlace) {
     rolled[key] = list[Math.floor(Math.random()*list.length)];
   }
   if (keepPlace) rolled.place = lastPlace;
+  if(person.name==="Truck"){
+    const quiet=lists.place.filter(p=>["a bar","a fancy restaurant","a flower garden","the pits of hell"].includes(p));
+    if(quiet.length&&!quiet.includes(rolled.place))rolled.place=quiet[Math.floor(Math.random()*quiet.length)];
+  }
+  actor.style.animation=tableDialogue.seated(person)?"none":"";
   rolled.date = person.name;
   round = record(person).dates + 1;
   form.hidden = true;
@@ -2937,7 +2945,9 @@ function startMatch(chosen,keepPlace) {
   const say = (line, choices) => [person.name, "“" + line + "”", choices, true];
   const narrate = line => ["Narrator", line];
   const ask = say;
-  if(person.creatorOnly){story=creatorStory(say,narrate)}else{
+  if(tableDialogue.has(person.name)){
+    story=tableDialogue.build(person,round,picnic,activity,disaster);
+  }else if(person.creatorOnly){story=creatorStory(say,narrate)}else{
   const [setup,excuse] = disasters[person.name];
   const foodMoment = {
     "Alpha Brad":"Brad unscrews a protein shaker and pours out {meal}.",
@@ -3161,7 +3171,7 @@ async function walkOff(){
         const lean=truck?0:Math.sin(i*Math.PI/2)*2;
         return {transform:'translate('+i*11+'vw,'+lift+'px) rotate('+lean+'deg)'};
       });
-      await actor.animate(steps,{duration:truck?860:1150,easing:'ease-in'}).finished.catch(()=>{});
+      await actor.animate(tableDialogue.seated(person)?[{opacity:1},{opacity:0}]:steps,{duration:tableDialogue.seated(person)?460:1150,easing:'ease-in'}).finished.catch(()=>{});
       actor.style.visibility='hidden';
       shade.style.opacity=1;
       await shade.animate([{opacity:0},{opacity:1}],300).finished.catch(()=>{});
@@ -5169,3 +5179,1343 @@ const homeMovieMedia = {
     "MZSVurtQ99q9KnNV1JpMQU1FMy4xMDH/+6Bk+AjEgE5Cu90ocliBeEFzeQQUJbz+L3EHCXOF4QXdvChR7fMvxxAzBy/TLvL6NrQM8wWgCDDpOeJjSDpTzMlDMx6KkKgumzKhoCDs10hARgoB09GOBJL+W53+08R/8BBB1Ui4bqRBA0I5fPIrWF5CkDAhY+x11Q1bJVMGw3SiO5sxmUGeTamhg2kkc5Orup9TRyFAmDkSO5mjFlNorL2H7tkI2U1rMxckEJ1gfTZcs1o7CiQo53CW3Qh9YABGLqtowLiTIRaOiz4U9qkoBCnkFBWcyHLJeBixK3b9Sr36WtTmzXEk33dr1r2iFvsXayPowg1A77v+a0ex+mv9pDM2yjOI0HwxiR2TPgF+NQMxEyMwODFzE1Mr4BwxISEjBzAdNPcAKCGEQJ5dwBlRoasgkrw70RiauL/PyuONbytkZBowgEoYCYORiQpowQDpOYtLcE9CVCwMRByRjLEgOWZ5iZRYUb6tmMhmsC5hxa0IISIY7uaBzjLC2Wh4rxBDDKynWoExPB9j63aexmrQKKXY0NCM8cNkU4jsWDBPmKUnTCiaDGFDwLEa+fU1GNISazHw0XA28Emh4KYSOTSk3Jh8cWNGEHs3RgZixYl3ZXEQXvQZYA9V79KEubrs7r/T52qru1sdZUru/XZXZK/T9dUAIyqqZPQkxrZlvmzWO8Zmo7ZmckcGKmD/+6Jk842E3Gq/g9wZ4kHhaJlzGgAVVbr8L2xpSRiFolnNICiaYDxQJhiATmI7SYWARioFMAMADEyylwgEx5WdANIcEEDQu83h2EWM6rq0bsZCc0XKVhAUggdL3DhOVHUE1Nk9NJ6AKuZ9KvwsclcpHjIsfujaHWN0Zegd9jF0e11fBZ2IJIz2IjemSktdnQ2U9ZTpsSXIhRyBIciERPMKxI0leE4fOEBrhJH3Tmb/C5nYNHEB+DmQY6LhFHxQEtkSfgkhAwIIzXky4W3AqMW82RkVuZwdQtcFg+KNcXZHE3Ltch4sE0tcVYSQbFW4vrrSUNG8oqPb7ZlJqPihtj4OJUkVe2paidy0VjUtDxAGOJOoaToRxiekLmWkMkDsOR4CYwVCrzEpBlMRgUgwKgBwYBSWVFACjAHAkJgTpA2MaA0jVKFwAVS3O6mT8XnRNv2mhVE3wGPpl3zipDsWQqC44myGpmXTBTgI13ZpNIZk1aouLbwUhwzD7pWVSd/3PmT3prCNKZGhEtF6/CqL5aUUhrMjpjQ8Y4TCHfr8JosvxjLVHlogUSWKPzmKktGcYSnVhg9tHKpIGcBTcCD5WCDYBo2wGDhaLN+q1BsHi4iRhQgmCVhV490AQxDamqAqhE4KuS55Z3RO2uoWBwSdvMbH3LQxpcw/BuquknxZBYUTGuMR+tDb0WJMQU1F//ugZP+I1NVnQLPcGeJmgrgxcSJiE5HA/i8YcQl0BqDB3aAwMy4xMDBADDtmIMKQUEzVEEjDPENMQ03MwZggjDcCeIi+zEnAUME0DgzE5S/MAUjjYYSEI2jIXJz2XsZF2vlUv1vs83f5+X1ZdUw1vdPUqQ6PFw9GVDFdwsLKkUWgw0ofcl2In1ogzdziNBCGRR2Tytm1ypYvBnxFvvUCk1KiyypokOEsdmcEhWLbnSnDFnhIyI96WHdzllmlMEPGnaNdlQQBi/yGZgsakhqFG2uiDpicQZ8DIXQ+ziOOGYoNsn5WlvcpmwduUfeAWGXyg68e6ltEqPUW8o2aVcYQlRb2egR3F3MPPctjYTQuo6Uuo0VrjWy6be1q+NZWqqmstFHx0Hn2k0mZakHsJtGOQDABbjIMMDIwyTCAB2vN8SBoYUiWlzKoKIgfs0ylbYd8/ZL7rZp258VJ6/ugqjeLzQZAkyRM25UrEz21/6DM3vwpl+crKeRlkWR/NB7TgLL69ylt4eeNsek/Y19n5ehyKV6j1PCxXRweZlklQmJPYHqX25qr4qmMLbMjX/dxp2R8jZSoMIZOUEZ2Y1keYBqwRqCwZx+mQPkTjW45ijsOObQVH2NmsP7W2Xbo+VL2ih+abWxGv7Wk1qRo1GFTksvt6I0BDSgCY4aNZqiFDHo0wHW1On/j8GtwTmOb//ugZPCIhNtov4vbGnJXIWhBczsAEa2PBM6kcQkghKJlrByYmGTwSGD67GDIImFgLJWAUbBYWB4K2sINgIApBYUEZhWs8pVyMwiBTIogtYX0AQEJZYQJLNxKy618wmlT5mKPguN7Sg8+fE/G3LeecVj0VMTHkk26VXZFn/qv80tp2V67uWd4m39nvFRi93w03Fu+9epevlFUvK+bG2zymQ3Eov0UltR8hzct+ZVrqTrCpAAICallTI7E4wPDxpkVhkUJErGaIKEt27LuJkhAdVp0M0S3iYIDFplsHnrIgs/PoWn/31Tpm00Bm1xh1CkqWn0ecYMVYvdv+hnPPaiogDAxc3MTxEQ+Jy87xhw52ksScwyPK80wD8zDVkwPCYWCUv8SjYFR2U0wWiPBBTQ6pu6aMpIKCEU1XOl2nX6RXlibIHCHB0SuWnB5sRGmH6pn85DUWvMn/dntrZKFWUX3mW8tWRUem8zfi3fMto1m2m6D65V0be933VyZRV5/JsZS8yS2mJ1ca2vuKXOtW4jsLadbFkm96720RsUpvo1QIkCmxMTIQZLzVCs6koGocxp9KGOVyhrdKVAEwQfddRMOcGDnx3cX52t1sheDPBXl9P773k85X7TxJGzPcVtG4/vne97CnT/vsI386bcLyeslVf79u1C7tiPdhyrVjhillZdd5N3HRvvh6s/V//uiZP+IhThqP7PdMHJMwSh5b0MKFBms/C90wcmoieCBzawpAg1TUmVVJm0odmt5DGgw7HMYqGOYHgApxoSD4KAUdIk1wdPGAVpw08MMtz7DlESJ0p4XOWk51soRSK5phzpD8PTTMsz3L4jnXUsju3EmcRVM2jsXG9fz6zRsEmswdgJN/m6VSVciBrnegycRqDG8H/ByEeZo99l3b9Tn2+7Pfy6BElAFMohzfT4JTGzHhKxnQAIDVJvPiMpaqMFnmVq+qvn1+H0vyQHS4ePvQQQLNGNEgkLXRRtYWWmxy5LSiUI9+KIRehdwViDZn2PMVTdC0sLCpBjRRlqF9i0CEAxOgcjL3J1NScQYx2ykzGOJ0MMUEkyZCQcwzXK+BRWLTLlBoMMxAsaCcgbsPAuZlDJ4eIpplaSQrHQuUls2HuS5KPeHmrXtFciSanpgSVJY8z5z9DzV9+vG8KdV+Xozdm2ZKKeX2O35S9Z33vHbad6f2mmUnXh8jGfkjU4nXxNNfdWH78xXrO+9pm2rpu8KZpmIPLnz0V6Scox7cOKhJhSVsyDMmw6UpP6DNI8NVVAxAUtFBKfvv7fbqTC2oHWF0gYRn9LuowJWG70lYICJOGxrE3v7ZZT73ktL8nh+mkbJr8UwujoBnxak3uvk59znbtql/RkpDL7/+Xu/nvpvs6+1v7/RyjHbljgdNf/7oGTziIQBUMGzuhnCWkKYVm9DChRlrPyvcMVJi4Xgxb0gKTgoRzL6Ej05nzIsLhCMBjeF5isjo0GILRZapmdHzhTcNqDXJTCHBYYS4IBRggtqqUIhMUdouwJKjqz5ibRJFN3OOODrGog4hlMSYeGPkpNQOLDSNhqqkSVZ0UDBG9SPGgtCQwAw51hEcCFkyjObsYojRBBhIpUnyUijGRGzOCIKRoQhChAhZwi30pmbA40QzHmV5HDIKwxc1M6UMSXH4REQArASKU9+5WjpADl5BY8pFW8j2/ImISE3rDaojmTSUrExUMK7SipLeOT3LWVe95FjbWN9syZNXrJC0YRlnlXHi5lpSsyAmiRT01fqHLKCpibZRhqepw0vRl8X51GgpkeFxiDsY6VGPZjMS59CSjZhQmx2XQSrR2bhUFahh7E4f9E3PeE8CKzBMpBKKZ2J6TQiWnUYef4MW26UzNqquN+6746GtU26XyLbD87Y9lPl4Y8JyXKyFyVR0NiOXphmRJKc3Mr+jG+x3sKoCrEE/N2+FUpubOVXXtrihha9fH+L2BfmGfp4Sq529QZAUMfkBU0S" +
     "kLSPXg7JecfBGs3ilVAh2nmjGQ3fSeyZa0aZ6KQKwA4s7AVKJCZdhV9Stm9V6mQi2lnULERQ/Q9cMpDgMzaO59AVdYmlA+idLKtuJ4tkh6h9TEFNRf/7omT2DMTIbj8DuRoyWeJ4QW9DChONpP5O7MVJYY2hCawIYDMuMTAwVVVVVVVVVVVVVQAIHaRWTF82jQIMzjRSTN0IjK01BYITBsKi8BiOHpZpC6XFQNzCwEWX0QAZuhZH76atF55dTxjFdZWWXs6vrlqnqc0oFlIXlIp7Dc3lLSe8uqQkGPTOKb0yMmGVHKyVm7Re4z+T3hkbJkcdBwgwV8SPWD3zDO0MYitpOrRg/lsvIWwIVby5Cb9skWTVIkp52zTbE/SfSaYOcISkiMsy6NntzjwJNQg5TN2Ci3VH6r2wF0QwPXBT+/bDy7/rnd7Lj67JTv/XjHzSP83jD0S4yj/s/tyR2WHSb2P9bS55O2eZ5nLH69lY/+ZFZO/33ytLoIKvmqTC5XNQMwgOBrwYnPiWPIwQA0sqYsBaGrMOjgbHAVD1S5C3zSG34SEl75auTZDUzyi0YrciRJMsy4SyQ8vM2KQuNqfJCKwxZqrvJp2Rz2KJNRbtUrHd4KKnEIJFOaeYcn7ImxS+V570eEPxKabG1Pq8ctio0uZcpwgZa2grW+jlGwJqVmiWsmFDIgZxHpi4iDA6EI5gCokLMmGyo5CRgeqFwHYx1M5nLXaXxHMUwxntUay1DRVC/z62itzWD2IiCpCjwMsNKT2N1X0dqiAMAFzMbGOOC2BNbywNS0FEi4Ko6SghrMv/+6Bk7AiEgF/Ay6kbYmABiCBnQwpQgZsHLhhvSSmDoaWcLBAnUGBL+jBCCgd5ZuG5PzcAwfaiW6azPUkl3AJaS2jSYO5aZIWWIPhAyVBe+1WQOnCtQTemTcgggeknMP03rEy7bEWMhWw1oEPe76TK+FYsDPpyqlMtNquXWkcx2MXGHHMiWVO6c28lE5dVBp7ENNKOzZ05GDaMlJcJoKnpIJHJ0lrIsSpOtS5hFTOaqYKJJVduou5AErCrQCbBTojQRiZAhdmz+qKKhayBA99jMsisIu5IeZ1SPtmzZkRA70wUqm86b5XxdEO2kEPXMuw0x5T1Ent/82xE0fcrrl5v1e7MNCac24b1nJXt+c7JniPyg/9hjqsrcqDdK1GJO6FZ6sMZANHYwiDJgAIn0DDVkT40Chq+89iYarTLn+CBl1Dc7Qx8UYDpHBA2TJSPYrTyX3TmJQqCDnYaSLyXSBz0Hn9tdVQYheeteDtuuj5s5+huLfNLapbS11VNp1IbEhj76XTqLBjy7gs8ulmNDlqZWahN2TnNcMY6LkUMLuSQ5/Dn4UdaTVh/VmPrIVt3YOXGxNkElQa2BNkFweF1k/nPdbUSBEYcQeRjo4hA4oxpEQCUnCwZOEy62oLoUUcHyjHlzgYSmqaLugoQGtPsrLJzx7a6uLuKgUCDBYyWchbhY32PuxjppDw6rCv/+6Jk/4jFW3A+C7sxcmMjyCFl4zRTJZ0AzaTNSWQGYMWEDNBc3SQYIIU50TxlqZ8A8GgUE10RAkoYIno1CsqGpN4+1rdIoYgQQQUTXC9YLvte5JEK9SH0JdhuOasm9hlGw+cWiLEl5q6bhGKVKAzdqwtkAgVY0Y8aqIrGDGEk7QWDjs0qmJIQQrPGxGZcNQRIzmZe1YcRHXacdWgZnYmEpmwNYRyMt/aGRBoatwT1UhkTKCO3WgzGUETBHTBFzXljHXQm6/7Em7iAIuF6ofmFzV53UrP7KWMauakZZtHFbN8XqVIgybCGdM6SuBgi1llZRJzLlWZ605TxZ22EKqKQQg75B0Cm3EeQz9LGRhTAmI0UgRuSKuQMgi4sRVIsgZdndHEspF7EjGSxwWQplpMEw6gshSkpceBmaxzoNOiWBOZAylnrQIdwUVAAWkjlrmJpsC1hazcWm2KUiAQmCSXet9VppEoiRI4cSr/1X7kQUiyidmNVZmZqvzX/1ZtV1UtSjM2v8bpQKAlwMKNasY//pRmO67H/AIv2Ppf6qq/qsFGColOw0sFRp1ZUFZ3DtolStwc+ysNkAFb1pNfBBTQdQlUwbDJYUutCz/CtVXZjvAIUar/1dYGFfV1UgyqqqWzFG1Uo36xj5AzUmqwqux8/X1LgUSX0o31SnSqkGakx7cb/z8/jF1Sjf0KA//ugRPKMhIpxPotJG/CSTafiaSN+TZ1A9kwYacGhM57ZhIyYkx8VVjGpcq/xv2ZmOrr/sKf68RJMQU1FMy4xMDCqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqoAQjwQ0M4MUPoPsLQGeHATxFpJEoo+T0P8/GBvbmFuXK8uwQy6NONAhZhTnGnFlHmQ9ScaUeYz1JxZR5jPU0WUWYz1NFlHwz1NFlFwz1NFlFpKyyyyWWWWStZZZLLLLJWWWWSyyyyVlllkssssBAwwUEDBBwgKsDBAwQcECChgoIGEDhJWUEDBAwQIKVppoqqqDASCoLAqDwPgoIwoQLpKrJpLqQFgkLA4wVFRUUULCwtioqyoWFtYqyoWFtYqzFhbWK////4rTEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVV//uiZG+P9JBomwnmHOI04TPQJSkAAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVQ==",
 };
+
+;
+// Table date scenes. Each entry is [speaker, line, optional replies].
+const tableDialogue=(()=>{
+const original={"comparison": ["a rat dragging an entire slice of pizza down the subwway stairs", "a gas station boner pill", "a girl with blue hair and pronouns", "a guy who says The Godfather 'insists upon itself'", "a Discord mod who hasn't seen natural sunlight since 2019", "a evil twink on poppers", "a theater kid who still wears skinny jeans like it's still 2015", "a deviantart furry inflation art page", "a guy with a foot fetish", "a Canadian Strip club"], "gift": ["a singular tiny spoon", "a Family Guy DVD box set", "a key to a storage unit in Ohio", "a baja blast", "a grilled cheese", "a fursuit with huge boobs", "a sonichu medalion", "a leash and collar", "the offical Dwayne the Rock Johnson butt plug", "a 500 pound Gorilla", "Up dog", "a bottle of pee"]};
+const data={};
+data["The Angel"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, a ring of eyes turns toward you. One by one, they blink.", null],
+   ["The Angel", "“Be not afraid.”", null],
+   ["The Angel", "“Sorry. Force of habit. Hi, {player}.”", null],
+   ["The Angel", "“I’ve actually been looking forward to this all week. I don’t get invited out very often.”", [["Really? You seem sweet.", "Thank you. Most people start praying when they see me. It’s nice to have an actual conversation.", "speak"], ["I mean, you are a little terrifying.", "Yeah… I was worried about that. I even closed half my eyes before coming here.", "speak"]]],
+   ["Narrator", "The Angel passes you a plate of {meal}.", null],
+   ["The Angel", "“You said it was your favorite. I was curious, so I ordered some for myself, too.”", null],
+   ["Narrator", "You get onto the subject of {plan}. Halfway through your story, the Angel tilts their head.", null],
+   ["Narrator", "A voice from the next table whispers a prayer for help with a first date.", null],
+   ["The Angel", "“Oh dear. That’s the third time he’s asked. Do you mind if I help?”", [["Give him a little confidence.", "Done. Oh, look. He’s finally put the menu down.", "speak"], ["Could you pay attention to your own date?", "You’re right. I’m sorry. I should’ve taken the night off.", "speak"]]],
+   ["Narrator", "You explain why you put “{red}” under red flags. This time, every eye is on you.", null],
+   ["The Angel", "“I have Sunday off. Would you like to go for a walk?”", [["I’d like that. You pick the spot.", "The Angel writes down a meeting place and, after a moment’s thought, a time zone.", "yes"], ["I think I’ll leave it here.", "The Angel thanks you for being honest. A warm light follows you all the way home.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, a ring of eyes turns toward you. One by one, they blink.", null],
+   ["The Angel", "“Be not afraid.”", null],
+   ["The Angel", "“Sorry. Force of habit. Hi, {player}.”", null],
+   ["The Angel", "“I’ve actually been looking forward to this all week. I don’t get invited out very often.”", [["Really? You seem sweet.", "Thank you. Most people start praying when they see me. It’s nice to have an actual conversation.", "speak"], ["I mean, you are a little terrifying.", "Yeah… I was worried about that. I even closed half my eyes before coming here.", "speak"]]],
+   ["Narrator", "The Angel passes you a plate of {meal}.", null],
+   ["The Angel", "“Oh. Least favorite. You’d think one of us would’ve caught that. Here, let’s get you something else.”", null],
+   ["Narrator", "You get onto the subject of {plan}. Halfway through your story, the Angel tilts their head.", null],
+   ["The Angel", "“Can I tell you something? I nearly looked ahead to see how tonight ends.”", [["What stopped you?", "I wanted to find out at the same time as you.", "speak"], ["You could’ve saved us both the trip.", "Oh. I see how it ends now.", "speak"]]],
+   ["Narrator", "You explain why you put “{red}” under red flags. This time, every eye is on you.", null],
+   ["The Angel", "“I have Sunday off. Would you like to go for a walk?”", [["I’d like that. You pick the spot.", "The Angel writes down a meeting place and, after a moment’s thought, a time zone.", "yes"], ["I think I’ll leave it here.", "The Angel thanks you for being honest. A warm light follows you all the way home.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nYou arrive early. The Angel is already there, trying to fold a pair of wings into a booth.", null],
+   ["The Angel", "“I asked for a table for two. Should I go back and tell them how wide I am?”", [["Let’s sit outside. You can stretch.", "Oh, thank goodness. My left wing’s been asleep since you walked in.", "speak"], ["Here, take my side. It’s roomier.", "Thank you. If you feel something tickle your ankle, that’s me.", "speak"]]],
+   ["Narrator", "A feather lands beside your {meal}.", null],
+   ["Narrator", "A passing couple asks for a blessing. Then a line starts to form.", null],
+   ["The Angel", "“People usually want something from me. It took me a while to believe you just wanted dinner.”", [["Well, dinner and your company.", "I think I like being company.", "speak"], ["I was hoping for a miracle, too.", "Depends. Did you find parking?", "speak"]]],
+   ["The Angel", "“Could we do this again? I’ll pick the place this time.”", [["Somewhere with a bit of elbow room.", "The Angel measures a wing with a napkin and nods.", "yes"], ["I need a night to myself.", "The Angel wishes you a peaceful evening.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nYou arrive early. The Angel is already there, trying to fold a pair of wings into a booth.", null],
+   ["The Angel", "“I asked for a table for two. Should I go back and tell them how wide I am?”", [["Let’s sit outside. You can stretch.", "Oh, thank goodness. My left wing’s been asleep since you walked in.", "speak"], ["Here, take my side. It’s roomier.", "Thank you. If you feel something tickle your ankle, that’s me.", "speak"]]],
+   ["Narrator", "A feather lands beside your {meal}.", null],
+   ["Narrator", "Someone recognizes the Angel, gives a little wave and keeps walking.", null],
+   ["The Angel", "“People usually want something from me. It took me a while to believe you just wanted dinner.”", [["Well, dinner and your company.", "I think I like being company.", "speak"], ["I was hoping for a miracle, too.", "Depends. Did you find parking?", "speak"]]],
+   ["The Angel", "“Could we do this again? I’ll pick the place this time.”", [["Somewhere with a bit of elbow room.", "The Angel measures a wing with a napkin and nods.", "yes"], ["I need a night to myself.", "The Angel wishes you a peaceful evening.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nThe Angel has a little envelope tucked under one wing.", null],
+   ["Narrator", "There’s a table waiting under the open sky.", null],
+   ["The Angel", "“I’ve been carrying this around all day. Would you open it for me?”", [["Of course. Are you nervous?", "Very. I understand the trembling now.", "speak"], ["Is this a summons?", "It’s an invitation. I suppose they do look alike.", "speak"]]],
+   ["Narrator", "Inside is an invitation to try {plan} together on Sunday.", null],
+   ["Narrator", "The date is wrong by about two thousand years. The Angel borrows a pen.", null],
+   ["The Angel", "“I know what almost everyone will say before they speak. I’ve been trying very hard not to look ahead with you.”", [["I like that we get to find out together.", "Me too. Even the waiting part.", "speak"], ["You really don’t know what I’ll say?", "No. That’s why I’m holding on to the table.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nThe Angel has a little envelope tucked under one wing.", null],
+   ["Narrator", "The Angel has saved you the roomier seat this time.", null],
+   ["The Angel", "“I’ve been carrying this around all day. Would you open it for me?”", [["Of course. Are you nervous?", "Very. I understand the trembling now.", "speak"], ["Is this a summons?", "It’s an invitation. I suppose they do look alike.", "speak"]]],
+   ["Narrator", "Inside is an invitation to try {plan} together on Sunday.", null],
+   ["Narrator", "The date is wrong by about two thousand years. The Angel borrows a pen.", null],
+   ["The Angel", "“I know what almost everyone will say before they speak. I’ve been trying very hard not to look ahead with you.”", [["I like that we get to find out together.", "Me too. Even the waiting part.", "speak"], ["You really don’t know what I’ll say?", "No. That’s why I’m holding on to the table.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nThe Angel has a little envelope tucked under one wing.", null],
+   ["Narrator", "There’s a table waiting under the open sky.", null],
+   ["The Angel", "“I’ve been carrying this around all day. Would you open it for me?”", [["Of course. Are you nervous?", "Very. I understand the trembling now.", "speak"], ["Is this a summons?", "It’s an invitation. I suppose they do look alike.", "speak"]]],
+   ["Narrator", "Inside is an invitation to try {plan} together on Sunday.", null],
+   ["Narrator", "In small print, the Angel has promised to keep the entire day free.", null],
+   ["The Angel", "“I know what almost everyone will say before they speak. I’ve been trying very hard not to look ahead with you.”", [["I like that we get to find out together.", "Me too. Even the waiting part.", "speak"], ["You really don’t know what I’ll say?", "No. That’s why I’m holding on to the table.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nThe Angel has a little envelope tucked under one wing.", null],
+   ["Narrator", "The Angel has saved you the roomier seat this time.", null],
+   ["The Angel", "“I’ve been carrying this around all day. Would you open it for me?”", [["Of course. Are you nervous?", "Very. I understand the trembling now.", "speak"], ["Is this a summons?", "It’s an invitation. I suppose they do look alike.", "speak"]]],
+   ["Narrator", "Inside is an invitation to try {plan} together on Sunday.", null],
+   ["Narrator", "In small print, the Angel has promised to keep the entire day free.", null],
+   ["The Angel", "“I know what almost everyone will say before they speak. I’ve been trying very hard not to look ahead with you.”", [["I like that we get to find out together.", "Me too. Even the waiting part.", "speak"], ["You really don’t know what I’ll say?", "No. That’s why I’m holding on to the table.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nThe Angel has picked a quiet corner.", null],
+   ["The Angel", "“Hi, {player}. I’m glad we’re still making time for each other.”", null],
+   ["The Angel", "“I turned down a chance to see the future today. What should we do with the evening?”", [["Let’s take a walk and get lost.", "How exciting. I’ll leave the directions here.", "speak"], ["I thought you’d plan it.", "I should’ve asked first.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A chorus starts warming up overhead. The Angel holds one finger to their lips.", null],
+   ["The Angel", "“When do you feel most at ease with me?”", [["When we let it go quiet.", "That’s my favorite part, too.", "speak"], ["I’m still waiting for that.", "Thank you for telling me.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nThe Angel has picked a quiet corner.", null],
+   ["The Angel", "“Hi, {player}. I’m glad we’re still making time for each other.”", null],
+   ["The Angel", "“I turned down a chance to see the future today. What should we do with the evening?”", [["Let’s take a walk and get lost.", "How exciting. I’ll leave the directions here.", "speak"], ["I thought you’d plan it.", "I should’ve asked first.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["The Angel", "“When do you feel most at ease with me?”", [["When we let it go quiet.", "That’s my favorite part, too.", "speak"], ["I’m still waiting for that.", "Thank you for telling me.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nThe Angel has picked a quiet corner.", null],
+   ["The Angel", "“Hi, {player}. I’m glad we’re still making time for each other.”", null],
+   ["The Angel", "“I’m trying to learn how to tell a joke. Can I practice on you?”", [["Go on. I promise not to peek ahead.", "Now you see my problem.", "speak"], ["Only if it’s short.", "By whose standards?", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A chorus starts warming up overhead. The Angel holds one finger to their lips.", null],
+   ["The Angel", "“When do you feel most at ease with me?”", [["When we let it go quiet.", "That’s my favorite part, too.", "speak"], ["I’m still waiting for that.", "Thank you for telling me.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nThe Angel has picked a quiet corner.", null],
+   ["The Angel", "“Hi, {player}. I’m glad we’re still making time for each other.”", null],
+   ["The Angel", "“I’m trying to learn how to tell a joke. Can I practice on you?”", [["Go on. I promise not to peek ahead.", "Now you see my problem.", "speak"], ["Only if it’s short.", "By whose standards?", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["The Angel", "“When do you feel most at ease with me?”", [["When we let it go quiet.", "That’s my favorite part, too.", "speak"], ["I’m still waiting for that.", "Thank you for telling me.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["The Angel", "“I could look ahead, {player}. I’d rather hear it from you. Will you marry me?”", [["Yes, I’ll marry you!", "I do. I’ve been looking forward to saying that out loud.", "marry"], ["No, I’m not ready.", "We have time. I’m still free on Sunday if you’d like to see me.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nThe Angel lays down a phone. The screen is full of missed prayers.", null],
+   ["The Angel", "“I finally learned how to set an out-of-office message. Do you want to hear it?”", [["Absolutely.", "It says, “I’m with my spouse. Please try another angel.”", "speak"], ["I’m tired of sharing you with everyone.", "I know. That’s why I set it.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["The Angel", "“What would you like us to keep doing, even when we’ve been married a hundred years?”", [["Sunday walks.", "Even when you need a little help, I can carry you.", "speak"], ["I can barely think past dinner with you.", "Then let’s finish dinner.", "speak"]]],
+   ["The Angel", "“Walk home with me?”", [["Let’s take the long way.", "The Angel slows down to match your stride.", "yes"], ["Can we fly tonight?", "You see your street from above for the first time.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nThere’s a photo of your wedding on the table. Every eye in the picture is closed.", null],
+   ["The Angel", "“You said to blink on three. Was that a joke?”", [["It’s my favorite picture of us.", "Good. I ordered the big one.", "speak"], ["We paid for that?", "I’ll ask about a smaller print.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["The Angel", "“I’ve been thinking about how quiet the house is when you’re asleep. Do you like it that way?”", [["I love our little mornings together.", "You make a very convincing argument for sleeping in.", "speak"], ["I like it when you’re quiet.", "I meant the house, {player}.", "speak"]]],
+   ["The Angel", "I could spend a lifetime with just you. I’d also love to raise a child together. How do you feel about having kids?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["The Angel", "“Walk home with me?”", [["Let’s take the long way.", "The Angel slows down to match your stride.", "yes"], ["Can we fly tonight?", "You see your street from above for the first time.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Camille"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Camille greets you with a kiss on each cheek.", null],
+   ["Camille", "“Bonsoir, mon cœur. You look even better in person.”", null],
+   ["Camille", "“I was going to bring you flowers, but ze florist and I had a disagreement.”", [["What happened?", "He suggested carnations.", "speak"], ["You got into an argument with a florist?", "Oui. He suggested carnations. For a first date.", "speak"]]],
+   ["Narrator", "Camille waits for you to understand the severity of the situation.", null],
+   ["Narrator", "Camille has ordered {meal} for you.", null],
+   ["Camille", "“You mentioned it once. I have an excellent memory for things I want to know.”", null],
+   ["Narrator", "He’s written “{plan}” on the back of a café receipt.", null],
+   ["Narrator", "You turn the receipt over. He’s given your date two and a half stars.", null],
+   ["Camille", "“Wait! That’s for the service. You see how long we waited for water?”", [["What did the bread get?", "Four. I’m deducting half a star for the butter.", "speak"], ["What do I get for sitting through this?", "An apology. I’ll put the pen away.", "speak"]]],
+   ["Narrator", "Camille admits he’s been writing a little poem for you. You spot “{on}” in the margin.", null],
+   ["Camille", "“Coffee tomorrow? I know a bakery you might like.”", [["Oui, but you’re buying.", "Camille writes the address beneath the poem.", "yes"], ["Non, merci.", "He folds the receipt and tucks it into his coat.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, Camille greets you with a kiss on each cheek.", null],
+   ["Camille", "“Bonsoir, mon cœur. You look even better in person.”", null],
+   ["Camille", "“I was going to bring you flowers, but ze florist and I had a disagreement.”", [["What happened?", "He suggested carnations.", "speak"], ["You got into an argument with a florist?", "Oui. He suggested carnations. For a first date.", "speak"]]],
+   ["Narrator", "Camille waits for you to understand the severity of the situation.", null],
+   ["Narrator", "Camille has ordered {meal} for you.", null],
+   ["Camille", "“Ah. You said you hated it. Excuse me a moment. I owe you a different dinner.”", null],
+   ["Narrator", "He’s written “{plan}” on the back of a café receipt.", null],
+   ["Camille", "“May I read you the first line? I usually throw these away before anyone sees them.”", [["Read it. I’ll keep the receipt.", "Then let me copy it onto a clean one. You deserve better than a coffee stain.", "speak"], ["Will it take long?", "It’s one line. I’ll spare you.", "speak"]]],
+   ["Narrator", "Camille admits he’s been writing a little poem for you. You spot “{on}” in the margin.", null],
+   ["Camille", "“Coffee tomorrow? I know a bakery you might like.”", [["Oui, but you’re buying.", "Camille writes the address beneath the poem.", "yes"], ["Non, merci.", "He folds the receipt and tucks it into his coat.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nCamille hands you two paper bags. Both smell like butter.", null],
+   ["Camille", "“One croissant is from my favorite bakery. Ze other is from a gas station. Which do you like?”", [["The one on the left.", "Ah. Pump six. I need a moment.", "speak"], ["The one you keep staring at.", "Good. I can keep going to my bakery.", "speak"]]],
+   ["Narrator", "Over {meal}, he admits he’s learning to bake.", null],
+   ["Narrator", "You find a third croissant in his bag. It could double as a doorstop.", null],
+   ["Camille", "“My father makes these every Sunday. He never measures anything. How am I supposed to learn?”", [["We could spend a Sunday with him.", "My father would love you. He’d put you to work immediately.", "speak"], ["Try following a recipe for once.", "You sound just like my sister.", "speak"]]],
+   ["Camille", "“Would you come over for breakfast? I need a second opinion.”", [["I’ll bring coffee.", "He sends you a list of exactly two acceptable coffees.", "yes"], ["I’m sleeping in.", "He packs a pastry for your morning.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nCamille hands you two paper bags. Both smell like butter.", null],
+   ["Camille", "“One croissant is from my favorite bakery. Ze other is from a gas station. Which do you like?”", [["The one on the left.", "Ah. Pump six. I need a moment.", "speak"], ["The one you keep staring at.", "Good. I can keep going to my bakery.", "speak"]]],
+   ["Narrator", "Over {meal}, he admits he’s learning to bake.", null],
+   ["Narrator", "He unwraps a third croissant. It’s still warm in the middle.", null],
+   ["Camille", "“My father makes these every Sunday. He never measures anything. How am I supposed to learn?”", [["We could spend a Sunday with him.", "My father would love you. He’d put you to work immediately.", "speak"], ["Try following a recipe for once.", "You sound just like my sister.", "speak"]]],
+   ["Camille", "“Would you come over for breakfast? I need a second opinion.”", [["I’ll bring coffee.", "He sends you a list of exactly two acceptable coffees.", "yes"], ["I’m sleeping in.", "He packs a pastry for your morning.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nCamille shows you a hand-painted sign for a little café.", null],
+   ["Narrator", "A gas station bag sits proudly alongside the good plates.", null],
+   ["Camille", "“One day I’d like to hang this over my own door. What do you think?”", [["I’d be your first customer.", "You’d have your own table by the window.", "speak"], ["Is that your face on the sign?", "A rough likeness. I’ve been very modest about ze hair.", "speak"]]],
+   ["Narrator", "There’s a flyer for {plan} on the back of the sign.", null],
+   ["Narrator", "It comes loose, taking a little of his painted mustache with it.", null],
+   ["Camille", "“When I picture opening day, you’re always there. Is that too much to say?”", [["I was picturing it, too.", "Oh, merci. I was about to start talking about flour again.", "speak"], ["You’re getting a little ahead of yourself.", "Maybe. I’ll start with getting the oven fixed.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nCamille shows you a hand-painted sign for a little café.", null],
+   ["Narrator", "Camille went to his favorite bakery before opening just to get the warm ones.", null],
+   ["Camille", "“One day I’d like to hang this over my own door. What do you think?”", [["I’d be your first customer.", "You’d have your own table by the window.", "speak"], ["Is that your face on the sign?", "A rough likeness. I’ve been very modest about ze hair.", "speak"]]],
+   ["Narrator", "There’s a flyer for {plan} on the back of the sign.", null],
+   ["Narrator", "It comes loose, taking a little of his painted mustache with it.", null],
+   ["Camille", "“When I picture opening day, you’re always there. Is that too much to say?”", [["I was picturing it, too.", "Oh, merci. I was about to start talking about flour again.", "speak"], ["You’re getting a little ahead of yourself.", "Maybe. I’ll start with getting the oven fixed.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nCamille shows you a hand-painted sign for a little café.", null],
+   ["Narrator", "A gas station bag sits proudly alongside the good plates.", null],
+   ["Camille", "“One day I’d like to hang this over my own door. What do you think?”", [["I’d be your first customer.", "You’d have your own table by the window.", "speak"], ["Is that your face on the sign?", "A rough likeness. I’ve been very modest about ze hair.", "speak"]]],
+   ["Narrator", "There’s a flyer for {plan} on the back of the sign.", null],
+   ["Narrator", "He’s circled a date and written your name beside it.", null],
+   ["Camille", "“When I picture opening day, you’re always there. Is that too much to say?”", [["I was picturing it, too.", "Oh, merci. I was about to start talking about flour again.", "speak"], ["You’re getting a little ahead of yourself.", "Maybe. I’ll start with getting the oven fixed.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nCamille shows you a hand-painted sign for a little café.", null],
+   ["Narrator", "Camille went to his favorite bakery before opening just to get the warm ones.", null],
+   ["Camille", "“One day I’d like to hang this over my own door. What do you think?”", [["I’d be your first customer.", "You’d have your own table by the window.", "speak"], ["Is that your face on the sign?", "A rough likeness. I’ve been very modest about ze hair.", "speak"]]],
+   ["Narrator", "There’s a flyer for {plan} on the back of the sign.", null],
+   ["Narrator", "He’s circled a date and written your name beside it.", null],
+   ["Camille", "“When I picture opening day, you’re always there. Is that too much to say?”", [["I was picturing it, too.", "Oh, merci. I was about to start talking about flour again.", "speak"], ["You’re getting a little ahead of yourself.", "Maybe. I’ll start with getting the oven fixed.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nCamille is setting out a small vase.", null],
+   ["Camille", "“Hi, {player}. I finally made peace with ze florist.”", null],
+   ["Camille", "“I’ve been working on a poem for you. How honest are you going to be?”", [["Read it and find out.", "Cruel. I like it.", "speak"], ["I’ll pay you to skip it.", "Then I’ll spare us both.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A carnation falls out of his sleeve. You agree to pretend you didn’t notice.", null],
+   ["Camille", "“What’s one thing I could do more often?”", [["Tell me what you’re thinking before you put it in a poem.", "I’m thinking you look lovely. How was that?", "speak"], ["Let someone else get a word in.", "Ah. Your turn.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nCamille is setting out a small vase.", null],
+   ["Camille", "“Hi, {player}. I finally made peace with ze florist.”", null],
+   ["Camille", "“I’ve been working on a poem for you. How honest are you going to be?”", [["Read it and find out.", "Cruel. I like it.", "speak"], ["I’ll pay you to skip it.", "Then I’ll spare us both.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Camille", "“What’s one thing I could do more often?”", [["Tell me what you’re thinking before you put it in a poem.", "I’m thinking you look lovely. How was that?", "speak"], ["Let someone else get a word in.", "Ah. Your turn.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nCamille is setting out a small vase.", null],
+   ["Camille", "“Hi, {player}. I finally made peace with ze florist.”", null],
+   ["Camille", "“I’m learning a new recipe. Dare you taste it?”", [["Pass me a fork.", "Voilà. I knew I could count on you.", "speak"], ["I’m still recovering from breakfast.", "Then I shall try it on my brother.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A carnation falls out of his sleeve. You agree to pretend you didn’t notice.", null],
+   ["Camille", "“What’s one thing I could do more often?”", [["Tell me what you’re thinking before you put it in a poem.", "I’m thinking you look lovely. How was that?", "speak"], ["Let someone else get a word in.", "Ah. Your turn.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nCamille is setting out a small vase.", null],
+   ["Camille", "“Hi, {player}. I finally made peace with ze florist.”", null],
+   ["Camille", "“I’m learning a new recipe. Dare you taste it?”", [["Pass me a fork.", "Voilà. I knew I could count on you.", "speak"], ["I’m still recovering from breakfast.", "Then I shall try it on my brother.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Camille", "“What’s one thing I could do more often?”", [["Tell me what you’re thinking before you put it in a poem.", "I’m thinking you look lovely. How was that?", "speak"], ["Let someone else get a word in.", "Ah. Your turn.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Camille", "“I want all those Sunday mornings with you, mon cœur. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Oui. And tomorrow, breakfast in bed. I insist.", "marry"], ["No, I’m not ready.", "Take your time, mon cœur. The seat by the window is still yours.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nCamille unfolds a café menu. Your wedding photo is printed on the back.", null],
+   ["Camille", "“Mon amour, your favorite pastry needs a name.”", [["Name it after our first dance.", "A little flaky, a little sweet. Perfect.", "speak"], ["Please leave me off the menu.", "Of course. I should’ve asked.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Camille", "“I have tomorrow morning off. Shall we sleep in?”", [["You, me, coffee, back to bed.", "Voilà. Our honeymoon all over again.", "speak"], ["I’d like a morning without you.", "I’ll take the early shift.", "speak"]]],
+   ["Camille", "“Un dernier café before we go?”", [["Two spoons, one dessert instead?", "He orders your favorite and lets you have the first bite.", "yes"], ["Let’s get some air.", "You stroll home past the shuttered flower shops.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nCamille puts two train tickets beside your wedding rings as you wash up for dinner.", null],
+   ["Camille", "“Papa wants us over on Sunday. Think you’re ready for the family kitchen?”", [["Give me an apron.", "I packed two. My family throws flour.", "speak"], ["I can’t stand your family.", "They adore you. That’s hard to hear.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Camille", "“Papa asked what we’ve learned since the wedding. What should I tell him?”", [["Never argue on an empty stomach.", "Especially with a Frenchman.", "speak"], ["That I should’ve stayed single.", "I think I’ll keep that to myself.", "speak"]]],
+   ["Camille", "Mon amour, I keep thinking about teaching someone small to bake with us. Would you like to have children?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Camille", "“Un dernier café before we go?”", [["Two spoons, one dessert instead?", "He orders your favorite and lets you have the first bite.", "yes"], ["Let’s get some air.", "You stroll home past the shuttered flower shops.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Horse"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, a horse stands on the other side of your table. His ears prick up when you say his name.", null],
+   ["Narrator", "He sniffs your sleeve, then very carefully checks the other one.", null],
+   ["Horse", "“Got an apple in there?”", [["Just my hand.", "Oh. Can you scratch under my mane with it?", "speak"], ["Do I look like I carry apples around?", "You smell like someone who might.", "speak"]]],
+   ["Narrator", "Your {meal} arrives. Horse has a big bucket of hay.", null],
+   ["Horse", "“You don’t like it? I’d offer you some of mine, but it’s mostly stems.”", null],
+   ["Narrator", "You start telling him about {plan}. One ear stays pointed at you. The other swivels toward the napkin.", null],
+   ["Narrator", "A breeze lifts one corner of the napkin. Horse snorts.", null],
+   ["Horse", "“Did you see that move?”", [["I’ll put it under my plate.", "Thank you. I’ll keep an eye on it.", "speak"], ["You’re scared of a napkin?", "It was perfectly still for ten minutes. Then it wasn’t.", "speak"]]],
+   ["Horse", "“Same table tomorrow?”", [["I’ll bring an apple.", "He gives a soft nicker at the word “apple.”", "yes"], ["I think I’ll pass.", "He rests his chin on the fence rail while you say goodbye.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, a horse stands on the other side of your table. His ears prick up when you say his name.", null],
+   ["Narrator", "He sniffs your sleeve, then very carefully checks the other one.", null],
+   ["Horse", "“Got an apple in there?”", [["Just my hand.", "Oh. Can you scratch under my mane with it?", "speak"], ["Do I look like I carry apples around?", "You smell like someone who might.", "speak"]]],
+   ["Narrator", "Your {meal} arrives. Horse has a big bucket of hay.", null],
+   ["Horse", "“That’s your favorite? Mine’s the little green bits at the bottom.”", null],
+   ["Narrator", "You start telling him about {plan}. One ear stays pointed at you. The other swivels toward the napkin.", null],
+   ["Horse", "“You can keep talking. I like your voice.”", [["Even when I’m going on about {beige}?", "Mhm. My ears go like this when I’m listening.", "speak"], ["Your eyes are closed.", "My ears are open.", "speak"]]],
+   ["Horse", "“Same table tomorrow?”", [["I’ll bring an apple.", "He gives a soft nicker at the word “apple.”", "yes"], ["I think I’ll pass.", "He rests his chin on the fence rail while you say goodbye.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nHorse nickers before you’ve even said hello. There’s a little patch of hay in his forelock.", null],
+   ["Horse", "“I’ve got an itch. Could you get it?”", [["Behind your ears?", "A little left. Left. Oh, yes. There.", "speak"], ["Right under your mane?", "That’s the spot. Don’t let me lean on you.", "speak"]]],
+   ["Narrator", "You pause to have some {meal}. His upper lip is still twitching.", null],
+   ["Narrator", "A fly lands right where you just scratched. His skin ripples.", null],
+   ["Horse", "“I knew it was you, by the way.”", [["How could you tell?", "I know your footsteps now.", "speak"], ["Because I smell like apples?", "You didn’t bring one. I checked.", "speak"]]],
+   ["Horse", "“Will you sit with me again?”", [["Save my spot.", "He rests his muzzle against your sleeve.", "yes"], ["Maybe another time.", "He watches you go, ears tipped forward.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nHorse nickers before you’ve even said hello. There’s a little patch of hay in his forelock.", null],
+   ["Horse", "“I’ve got an itch. Could you get it?”", [["Behind your ears?", "A little left. Left. Oh, yes. There.", "speak"], ["Right under your mane?", "That’s the spot. Don’t let me lean on you.", "speak"]]],
+   ["Narrator", "You pause to have some {meal}. His upper lip is still twitching.", null],
+   ["Narrator", "His head sinks lower and lower until his nose is level with your elbow.", null],
+   ["Horse", "“I knew it was you, by the way.”", [["How could you tell?", "I know your footsteps now.", "speak"], ["Because I smell like apples?", "You didn’t bring one. I checked.", "speak"]]],
+   ["Horse", "“Will you sit with me again?”", [["Save my spot.", "He rests his muzzle against your sleeve.", "yes"], ["Maybe another time.", "He watches you go, ears tipped forward.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nHorse is waiting by the table with one back hoof resting on its toe.", null],
+   ["Narrator", "He tips an ear toward your hand. You know exactly where to scratch.", null],
+   ["Horse", "“You know what I like about you?”", [["My excellent scratching technique?", "That too.", "speak"], ["My sparkling conversation?", "You know when to be quiet.", "speak"]]],
+   ["Narrator", "You tell him about {plan} while he works on a mouthful of hay.", null],
+   ["Narrator", "A gust flips the menu over. He gives it a long, suspicious look.", null],
+   ["Horse", "“I usually sleep with the herd. I can fall asleep next to you, too.”", [["I’ll keep watch.", "I know you will.", "speak"], ["Is that a compliment?", "A big one.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nHorse is waiting by the table with one back hoof resting on its toe.", null],
+   ["Narrator", "He offers you the itchy spot under his mane before you even sit down.", null],
+   ["Horse", "“You know what I like about you?”", [["My excellent scratching technique?", "That too.", "speak"], ["My sparkling conversation?", "You know when to be quiet.", "speak"]]],
+   ["Narrator", "You tell him about {plan} while he works on a mouthful of hay.", null],
+   ["Narrator", "A gust flips the menu over. He gives it a long, suspicious look.", null],
+   ["Horse", "“I usually sleep with the herd. I can fall asleep next to you, too.”", [["I’ll keep watch.", "I know you will.", "speak"], ["Is that a compliment?", "A big one.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nHorse is waiting by the table with one back hoof resting on its toe.", null],
+   ["Narrator", "He tips an ear toward your hand. You know exactly where to scratch.", null],
+   ["Horse", "“You know what I like about you?”", [["My excellent scratching technique?", "That too.", "speak"], ["My sparkling conversation?", "You know when to be quiet.", "speak"]]],
+   ["Narrator", "You tell him about {plan} while he works on a mouthful of hay.", null],
+   ["Narrator", "He lets out a long breath. His lower lip goes slack.", null],
+   ["Horse", "“I usually sleep with the herd. I can fall asleep next to you, too.”", [["I’ll keep watch.", "I know you will.", "speak"], ["Is that a compliment?", "A big one.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nHorse is waiting by the table with one back hoof resting on its toe.", null],
+   ["Narrator", "He offers you the itchy spot under his mane before you even sit down.", null],
+   ["Horse", "“You know what I like about you?”", [["My excellent scratching technique?", "That too.", "speak"], ["My sparkling conversation?", "You know when to be quiet.", "speak"]]],
+   ["Narrator", "You tell him about {plan} while he works on a mouthful of hay.", null],
+   ["Narrator", "He lets out a long breath. His lower lip goes slack.", null],
+   ["Horse", "“I usually sleep with the herd. I can fall asleep next to you, too.”", [["I’ll keep watch.", "I know you will.", "speak"], ["Is that a compliment?", "A big one.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nHorse has a burr in his mane and a very patient look on his face.", null],
+   ["Horse", "“Can you get that out?”", [["Hold still. I’ve got it.", "Thanks. I can’t reach that bit.", "speak"], ["How did you get it in there?", "The best grass is always under the fence.", "speak"]]],
+   ["Narrator", "You pick out the burr as you talk about {plan}. There’s a second one underneath.", null],
+   ["Horse", "“Still happy sitting here with me?”", [["It’s the best part of my week.", "Mine too. Even better than turnout.", "speak"], ["I like taking things slowly.", "We can do slow.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nHorse has a burr in his mane and a very patient look on his face.", null],
+   ["Horse", "“Can you get that out?”", [["Hold still. I’ve got it.", "Thanks. I can’t reach that bit.", "speak"], ["How did you get it in there?", "The best grass is always under the fence.", "speak"]]],
+   ["Narrator", "You pick out the burr as you talk about {plan}. His mane falls neatly back into place.", null],
+   ["Horse", "“Still happy sitting here with me?”", [["It’s the best part of my week.", "Mine too. Even better than turnout.", "speak"], ["I like taking things slowly.", "We can do slow.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nHorse greets you with a low rumble. You feel it in your sleeve.", null],
+   ["Horse", "“Did you hear me call you?”", [["All the way across the garden.", "Good. I was hoping you’d hear.", "speak"], ["I thought that was your stomach.", "That was the second one.", "speak"]]],
+   ["Narrator", "Over {meal}, you tell him about your day. A fly keeps interrupting.", null],
+   ["Horse", "“My herd knows your voice now.”", [["What do they think?", "They like you. The little gray one loves you.", "speak"], ["Do they know my name?", "They know the sound of your pockets.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nHorse greets you with a low rumble. You feel it in your sleeve.", null],
+   ["Horse", "“Did you hear me call you?”", [["All the way across the garden.", "Good. I was hoping you’d hear.", "speak"], ["I thought that was your stomach.", "That was the second one.", "speak"]]],
+   ["Narrator", "Over {meal}, you tell him about your day. His ears follow every word.", null],
+   ["Horse", "“My herd knows your voice now.”", [["What do they think?", "They like you. The little gray one loves you.", "speak"], ["Do they know my name?", "They know the sound of your pockets.", "speak"]]],
+   ["Narrator", "There’s a small velvet box beside the oats. Horse noses it toward you.", null],
+   ["Horse", "“I know your footsteps better than anyone’s, {player}. Will you marry me?”", [["Yes, I’ll marry you!", "I do. Can you get the ribbon out of my mane now?", "marry"], ["No, I’m not ready.", "That’s okay. I’m happy just standing here with you.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nThere’s a sprig of clover caught in Horse’s wedding halter.", null],
+   ["Horse", "“Remember the flowers at our wedding?”", [["You ate my bouquet.", "You held it right under my nose.", "speak"], ["You looked handsome in those daisies.", "I saved one. You pressed it in a book.", "speak"]]],
+   ["Narrator", "He sniffs the {meal} on your plate and goes back to his hay.", null],
+   ["Horse", "“Can we spend Sunday like this?”", [["Just us and a patch of grass.", "And that nice brush you got me.", "speak"], ["All day?", "We can take a break for lunch.", "speak"]]],
+   ["Horse", "“Stay a bit longer?”", [["Of course.", "Horse rests his muzzle in your hands.", "yes"], ["Just until sunset.", "You watch the shadows stretch across the table.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nHorse has a few silver hairs around his muzzle. You can only see them this close.", null],
+   ["Horse", "“Still got that brush you used on our wedding day?”", [["It’s right here.", "You know me so well.", "speak"], ["I got you a softer one.", "Can we try it?", "speak"]]],
+   ["Narrator", "You brush his forelock clear of his eyes.", null],
+   ["Horse", "“Remember how small our herd was when we met?”", [["Just us two.", "I liked that.", "speak"], ["You counted the cat.", "She slept in my hay every night. She counts.", "speak"]]],
+   ["Horse", "I’ve been wondering about a bigger herd. Would you like to have kids?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Horse", "“One last scratch?”", [["Behind the ears.", "His eyes drift shut.", "yes"], ["Under the mane.", "He leans very gently into your hand.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Mr. Booger"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, a little yellow guy waves at you. You wave back. He looks genuinely relieved.", null],
+   ["Mr. Booger", "“Oh, hey! You’re {player}, right?”", null],
+   ["Mr. Booger", "“I’m Mr. Booger. You can just call me Booger though. Mr. Booger is my dad.”", null],
+   ["Narrator", "He starts laughing at his own joke.", null],
+   ["Mr. Booger", "“Sorry, I’ve been waiting all day to use that one.”", [["Okay, that actually got me.", "Really?! Oh, thank God. My mom said I shouldn’t open with that.", "speak"], ["How long did it take you to come up with that?", "…Tuesday.", "speak"]]],
+   ["Narrator", "A waiter sets down a menu. A little yellow hand reaches around the edge and tips it flat so Booger can see you again.", null],
+   ["Narrator", "Booger takes a photo of the {meal} before you dig in.", null],
+   ["Mr. Booger", "“I remembered your favorite! Look, I even got your good side in the picture.”", null],
+   ["Narrator", "He opens a scrapbook. There’s a clipping about {plan} tucked inside the cover.", null],
+   ["Narrator", "The next page says FIRST DATE WITH {player}. In the photo, his mom is sitting in your chair.", null],
+   ["Mr. Booger", "“Okay, hear me out. I get nervous, so we did a practice run.”", [["Did the dad joke do any better tonight?", "Much better. She said she’d heard it before. From Dad.", "speak"], ["I think I’d rather date your mom.", "She’s got plans. With Mr. Booger.", "speak"]]],
+   ["Narrator", "You tell him “{off}” is a turn-off. He puts the pen down and listens.", null],
+   ["Mr. Booger", "“I’d like to see you again. I’ve got a whole second joke.”", [["Let’s hear it next time.", "He pencils in a second date. Underneath, he writes THINK OF JOKE.", "yes"], ["I think one was enough.", "He smiles and closes the book. He lets you keep the photo.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, a little yellow guy waves at you. You wave back. He looks genuinely relieved.", null],
+   ["Mr. Booger", "“Oh, hey! You’re {player}, right?”", null],
+   ["Mr. Booger", "“I’m Mr. Booger. You can just call me Booger though. Mr. Booger is my dad.”", null],
+   ["Narrator", "He starts laughing at his own joke.", null],
+   ["Mr. Booger", "“Sorry, I’ve been waiting all day to use that one.”", [["Okay, that actually got me.", "Really?! Oh, thank God. My mom said I shouldn’t open with that.", "speak"], ["How long did it take you to come up with that?", "…Tuesday.", "speak"]]],
+   ["Narrator", "A waiter sets down a menu. A little yellow hand reaches around the edge and tips it flat so Booger can see you again.", null],
+   ["Narrator", "Booger takes a photo of the {meal} before you dig in.", null],
+   ["Mr. Booger", "“Wait, you hate this? Sorry, that’s on me. Can we get a menu back over here?”", null],
+   ["Narrator", "He opens a scrapbook. There’s a clipping about {plan} tucked inside the cover.", null],
+   ["Mr. Booger", "“My grandpa kept the ticket from his first date with Grandma. I always thought that was pretty sweet.”", [["Want to keep our receipt?", "Yeah. I was trying to figure out how to ask without sounding weird.", "speak"], ["Sounds like a lot of junk to keep.", "Maybe. I’m glad he kept it, though.", "speak"]]],
+   ["Narrator", "You tell him “{off}” is a turn-off. He puts the pen down and listens.", null],
+   ["Mr. Booger", "“I’d like to see you again. I’ve got a whole second joke.”", [["Let’s hear it next time.", "He pencils in a second date. Underneath, he writes THINK OF JOKE.", "yes"], ["I think one was enough.", "He smiles and closes the book. He lets you keep the photo.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nBooger shows up with a photo booth strip. He’s alone in all four pictures.", null],
+   ["Mr. Booger", "“I tried out some poses for us. Please be honest. Is the wink too much?”", [["Show me the wink.", "That was it. I know. It looks like I got something in my eye.", "speak"], ["I vote for the one where you sneezed.", "That’s my mom’s favorite, too.", "speak"]]],
+   ["Narrator", "You split an order of {meal} and head for the photo booth.", null],
+   ["Narrator", "The curtain gets caught in the door. The whole line watches you pose.", null],
+   ["Narrator", "Booger opens his wallet to put the pictures away. Behind the clear plastic is a faded photo of three little yellow faces squinting into the sun.", null],
+   ["Mr. Booger", "“That’s me with Mom and Dad. I grew up in Idaho. Dad took that picture with a timer. Took him nine tries to get over the fence in time.”", null],
+   ["Mr. Booger", "“My grandpa used to write little notes on the back of every picture. What should we put on ours?”", [["The day we ran out of quarters.", "I’ve got one left. I was hoping you’d want another go.", "speak"], ["Just put the date.", "Okay. Can I put a little heart by it?", "speak"]]],
+   ["Mr. Booger", "“Want to see what I do with these?”", [["Only if I get to pick the frame.", "He gives you a solemn handshake. It leaves a little glue on your thumb.", "yes"], ["I’m all pictured out.", "He wraps your copy in a napkin so it won’t get bent.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nBooger shows up with a photo booth strip. He’s alone in all four pictures.", null],
+   ["Mr. Booger", "“I tried out some poses for us. Please be honest. Is the wink too much?”", [["Show me the wink.", "That was it. I know. It looks like I got something in my eye.", "speak"], ["I vote for the one where you sneezed.", "That’s my mom’s favorite, too.", "speak"]]],
+   ["Narrator", "You split an order of {meal} and head for the photo booth.", null],
+   ["Narrator", "The machine spits out two copies. He hands you the first one.", null],
+   ["Narrator", "Booger opens his wallet to put the pictures away. Behind the clear plastic is a faded photo of three little yellow faces squinting into the sun.", null],
+   ["Mr. Booger", "“That’s me with Mom and Dad. I grew up in Idaho. Dad took that picture with a timer. Took him nine tries to get over the fence in time.”", null],
+   ["Mr. Booger", "“My grandpa used to write little notes on the back of every picture. What should we put on ours?”", [["The day we ran out of quarters.", "I’ve got one left. I was hoping you’d want another go.", "speak"], ["Just put the date.", "Okay. Can I put a little heart by it?", "speak"]]],
+   ["Mr. Booger", "“Want to see what I do with these?”", [["Only if I get to pick the frame.", "He gives you a solemn handshake. It leaves a little glue on your thumb.", "yes"], ["I’m all pictured out.", "He wraps your copy in a napkin so it won’t get bent.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nBooger slides a homemade album across the table.", null],
+   ["Narrator", "He’s stuck the winking picture on the cover. It still looks painful.", null],
+   ["Mr. Booger", "“Will you help me title this thing? I’ve been staring at it for an hour.”", [["How about “Us”?", "Oh. I was up to seventeen words. Yours is better.", "speak"], ["What’s the working title?", "“Two Pretty Good Dates and Hopefully a Third.” Could use a trim.", "speak"]]],
+   ["Narrator", "You turn a page and spot Booger doing a keg stand in a University of Florida shirt.", null],
+   ["Mr. Booger", "“I went to the University of Florida back in the ’90s. Partied so much I flunked every single class. They kicked me out.”", [["Every single one?", "Even the class where all you had to do was show up. That was actually my biggest problem.", "speak"], ["What did your parents say?", "Mom cried. Dad asked if he could still wear the sweatshirt.", "speak"]]],
+   ["Narrator", "The last page has two tickets for {plan} tucked into the corners.", null],
+   ["Narrator", "One ticket is glued down. You spend five minutes teasing it loose.", null],
+   ["Mr. Booger", "“I know I joke a lot. I just get nervous when I really want somebody to like me.”", [["I liked you before you finished the dad joke.", "Good. I nearly bailed halfway through it.", "speak"], ["Is that why you’re tapping your foot?", "Both feet, actually.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nBooger slides a homemade album across the table.", null],
+   ["Narrator", "The sneeze made the cover. Underneath, he’s written “By popular demand.”", null],
+   ["Mr. Booger", "“Will you help me title this thing? I’ve been staring at it for an hour.”", [["How about “Us”?", "Oh. I was up to seventeen words. Yours is better.", "speak"], ["What’s the working title?", "“Two Pretty Good Dates and Hopefully a Third.” Could use a trim.", "speak"]]],
+   ["Narrator", "You turn a page and spot Booger doing a keg stand in a University of Florida shirt.", null],
+   ["Mr. Booger", "“I went to the University of Florida back in the ’90s. Partied so much I flunked every single class. They kicked me out.”", [["Every single one?", "Even the class where all you had to do was show up. That was actually my biggest problem.", "speak"], ["What did your parents say?", "Mom cried. Dad asked if he could still wear the sweatshirt.", "speak"]]],
+   ["Narrator", "The last page has two tickets for {plan} tucked into the corners.", null],
+   ["Narrator", "One ticket is glued down. You spend five minutes teasing it loose.", null],
+   ["Mr. Booger", "“I know I joke a lot. I just get nervous when I really want somebody to like me.”", [["I liked you before you finished the dad joke.", "Good. I nearly bailed halfway through it.", "speak"], ["Is that why you’re tapping your foot?", "Both feet, actually.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nBooger slides a homemade album across the table.", null],
+   ["Narrator", "He’s stuck the winking picture on the cover. It still looks painful.", null],
+   ["Mr. Booger", "“Will you help me title this thing? I’ve been staring at it for an hour.”", [["How about “Us”?", "Oh. I was up to seventeen words. Yours is better.", "speak"], ["What’s the working title?", "“Two Pretty Good Dates and Hopefully a Third.” Could use a trim.", "speak"]]],
+   ["Narrator", "You turn a page and spot Booger doing a keg stand in a University of Florida shirt.", null],
+   ["Mr. Booger", "“I went to the University of Florida back in the ’90s. Partied so much I flunked every single class. They kicked me out.”", [["Every single one?", "Even the class where all you had to do was show up. That was actually my biggest problem.", "speak"], ["What did your parents say?", "Mom cried. Dad asked if he could still wear the sweatshirt.", "speak"]]],
+   ["Narrator", "The last page has two tickets for {plan} tucked into the corners.", null],
+   ["Narrator", "Both tickets slip out easily. He’s finally discovered photo corners.", null],
+   ["Mr. Booger", "“I know I joke a lot. I just get nervous when I really want somebody to like me.”", [["I liked you before you finished the dad joke.", "Good. I nearly bailed halfway through it.", "speak"], ["Is that why you’re tapping your foot?", "Both feet, actually.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nBooger slides a homemade album across the table.", null],
+   ["Narrator", "The sneeze made the cover. Underneath, he’s written “By popular demand.”", null],
+   ["Mr. Booger", "“Will you help me title this thing? I’ve been staring at it for an hour.”", [["How about “Us”?", "Oh. I was up to seventeen words. Yours is better.", "speak"], ["What’s the working title?", "“Two Pretty Good Dates and Hopefully a Third.” Could use a trim.", "speak"]]],
+   ["Narrator", "You turn a page and spot Booger doing a keg stand in a University of Florida shirt.", null],
+   ["Mr. Booger", "“I went to the University of Florida back in the ’90s. Partied so much I flunked every single class. They kicked me out.”", [["Every single one?", "Even the class where all you had to do was show up. That was actually my biggest problem.", "speak"], ["What did your parents say?", "Mom cried. Dad asked if he could still wear the sweatshirt.", "speak"]]],
+   ["Narrator", "The last page has two tickets for {plan} tucked into the corners.", null],
+   ["Narrator", "Both tickets slip out easily. He’s finally discovered photo corners.", null],
+   ["Mr. Booger", "“I know I joke a lot. I just get nervous when I really want somebody to like me.”", [["I liked you before you finished the dad joke.", "Good. I nearly bailed halfway through it.", "speak"], ["Is that why you’re tapping your foot?", "Both feet, actually.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nBooger waves you over. He’s saved you the good chair.", null],
+   ["Mr. Booger", "“Hi, {player}. I got here early. Okay, really early.”", null],
+   ["Mr. Booger", "“I left the album at home. Can we just have a night we remember without pictures?”", [["Come sit next to me.", "Ooh. I like the view from over here.", "speak"], ["Are you even capable of that?", "I’m trying. Give me a minute.", "speak"]]],
+   ["Mr. Booger", "“Actually, there’s a reason I left it at home. There’s a part of my life I keep skipping over when we look through those pictures.”", null],
+   ["Mr. Booger", "“After I flunked out, I couldn’t afford the bus back to Idaho. I got by on petty crime for a while.”", null],
+   ["Mr. Booger", "“Then I robbed a gas station in Mayo County. I was 23 when they arrested me.”", [["Are you okay talking about it?", "Yeah. I used to tell it like a funny story. Then I thought about how scared the guy behind the counter must’ve been.", "speak"], ["Did you call your parents?", "I called Dad. I kept trying to explain and he just kept asking if I’d eaten.", "speak"]]],
+   ["Narrator", "You sit with him for a minute. He takes a breath and finally looks up.", null],
+   ["Mr. Booger", "“I wanted you to hear that from me before I asked you again.”", null],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nBooger has a CD tucked under his arm. On the cover he’s leaning against a pickup in an enormous cowboy hat.", null],
+   ["Mr. Booger", "“You know how I always turn the radio down when country music comes on?”", null],
+   ["Mr. Booger", "“Sometime in the 2000s I decided I was gonna be a country music star. I sold six copies of that record.”", null],
+   ["Mr. Booger", "“Then Mom asked me to sign all six at Thanksgiving.”", [["What was your big single?", "“She Took the Truck and I Still Got the Payments.” Never owned a truck. I did have payments.", "speak"], ["Did you ever play live?", "Every Friday at a little bar in Florida. Then they got a jukebox.", "speak"]]],
+   ["Narrator", "You turn the case over. His old artist bio lists his height as ten inches. Someone has squeezed “AND A HALF” into the margin in red pen.", null],
+   ["Mr. Booger", "“Ten and a half inches tall. I made them fix it on every copy.”", null],
+   ["Narrator", "He grins. You’re starting to suspect his mom has a pretty impressive autograph collection.", null],
+   ["Mr. Booger", "“Want to hear the record sometime?”", [["Only if you sing along.", "Just so you know, I hit that high note once in 2004 and never again.", "speak"], ["I might need a little time.", "Take all the time you want. Mom’s got all the copies anyway.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Mr. Booger", "“I saved a page for our wedding. We can leave it blank as long as you want. {player}, will you marry me?”", [["Yes, I’ll marry you!", "Dad’s going to be so happy. He finally gets to do the joke himself.", "marry"], ["No, I’m not ready.", "Of course. There’s a lot of good stuff we can put in that book first.", "decline"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nBooger sets your wedding album down, open to a photo of the floor.", null],
+   ["Mr. Booger", "“Remember when I dropped the camera during our first dance? Look at our shoes.”", [["We were both standing on your dad’s foot.", "He still brings it up every Thanksgiving.", "speak"], ["That picture’s a waste of space.", "I like it. I can almost hear the song.", "speak"]]],
+   ["Narrator", "In the next photo, you’re dancing between two rows of red shopping carts.", null],
+   ["Mr. Booger", "“I still can’t believe you got the manager to let us have our first dance in the parking lot of my favorite Trader Joe’s.”", null],
+   ["Mr. Booger", "“I’ve lived in that lot for years. The minute I started playing country music out there, I became a public nuisance.”", [["Is that what the manager calls you?", "On paper, yeah. In person he calls me Boog. He was at our wedding.", "speak"], ["So when’s your next show?", "Friday after closing. Great acoustics in the cart return. Bring a sweater.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Mr. Booger", "“Can we have another first dance when we get home?”", [["Only if you put that camera down.", "Deal. Watch your toes.", "speak"], ["I’d rather do the dishes.", "Okay. I’ll dry.", "speak"]]],
+   ["Mr. Booger", "“One picture before we go?”", [["You pick the pose.", "He kisses your cheek a second before the flash.", "yes"], ["Let’s keep this one to ourselves.", "For once, the camera stays in the bag.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nBooger has a streak of blue paint on his cheek. It matches the new color of your hallway.", null],
+   ["Mr. Booger", "“You said we needed more room for pictures. How do you feel about a whole wall?”", [["Start with the photo booth strip.", "Right at eye level. My eye level. You might have to squat.", "speak"], ["I liked the wall empty.", "I wish you’d told me that before I got the drill.", "speak"]]],
+   ["Narrator", "He holds up a photo from Idaho. His mom is smiling at the camera. His dad is a yellow blur halfway over the fence.", null],
+   ["Mr. Booger", "“Take eight. Mom sent it for the wall. I like it better than the one where Dad made it.”", null],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Mr. Booger", "“Do you ever wonder what we’ll laugh about when we’re old?”", [["Your dad joke, unfortunately.", "I’m so glad. I haven’t written another one.", "speak"], ["I’m still waiting for something funny.", "Ouch. That one got me.", "speak"]]],
+   ["Mr. Booger", "I’d love to show a kid those pictures one day. What about you? Do you want to have kids with me?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Mr. Booger", "“One picture before we go?”", [["You pick the pose.", "He kisses your cheek a second before the flash.", "yes"], ["Let’s keep this one to ourselves.", "For once, the camera stays in the bag.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Murray the Moth"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Murray is sitting directly under the brightest light in the room.", null],
+   ["Murray the Moth", "“Oh, hi! Sorry, I didn’t see you come in. You look really nice tonight.”", null],
+   ["Narrator", "His attention slowly drifts toward the overhead light.", null],
+   ["Murray the Moth", "“Sorry. I’m listening. I promise.”", [["Would you like to switch seats?", "Could we? I’d like to get through dinner without flying into it.", "speak"], ["Am I boring you?", "No! No, you’re lovely. It’s just… that’s a really nice lamp.", "speak"]]],
+   ["Narrator", "Murray unwraps {meal}.", null],
+   ["Murray the Moth", "“I wrote it down on my wing so I wouldn’t forget.”", null],
+   ["Narrator", "You mention {plan}. He puts his phone away so he can listen.", null],
+   ["Narrator", "The lights dim. Murray stares at the little lamp on the next table.", null],
+   ["Murray the Moth", "“I used to come here just to sit beside that lamp. Is that weird?”", [["Do you two need a minute?", "No, we’ve been over for months. She still flickers when I come in, though.", "speak"], ["I’m losing out to a lamp?", "No. I’m sorry. I know it looks that way.", "speak"]]],
+   ["Narrator", "He’s written “{green}” on his other wing. He really did study for this.", null],
+   ["Murray the Moth", "“There’s a meteor shower this week. Want to go together?”", [["I’ll bring a blanket.", "He texts you a map with a tiny star where you’ll meet.", "yes"], ["I’ll watch from home.", "He sends you the best time to look up.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, Murray is sitting directly under the brightest light in the room.", null],
+   ["Murray the Moth", "“Oh, hi! Sorry, I didn’t see you come in. You look really nice tonight.”", null],
+   ["Narrator", "His attention slowly drifts toward the overhead light.", null],
+   ["Murray the Moth", "“Sorry. I’m listening. I promise.”", [["Would you like to switch seats?", "Could we? I’d like to get through dinner without flying into it.", "speak"], ["Am I boring you?", "No! No, you’re lovely. It’s just… that’s a really nice lamp.", "speak"]]],
+   ["Narrator", "Murray unwraps {meal}.", null],
+   ["Murray the Moth", "“Oh. Wrong wing. Sorry, let me fix that.”", null],
+   ["Narrator", "You mention {plan}. He puts his phone away so he can listen.", null],
+   ["Murray the Moth", "“I picked this place because it’s dark enough to see the stars outside. Do you ever stay up to watch them?”", [["Only when I’ve got company.", "I could help with that.", "speak"], ["I’ve got better things to do.", "Sure. I forget people sleep at night.", "speak"]]],
+   ["Narrator", "He’s written “{green}” on his other wing. He really did study for this.", null],
+   ["Murray the Moth", "“There’s a meteor shower this week. Want to go together?”", [["I’ll bring a blanket.", "He texts you a map with a tiny star where you’ll meet.", "yes"], ["I’ll watch from home.", "He sends you the best time to look up.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nMurray has brought a picnic blanket and a little red flashlight.", null],
+   ["Murray the Moth", "“I read that red light won’t spoil our night vision. Is it working?”", [["How many fingers am I holding up?", "Three. Oh, good. I thought you were waving goodbye.", "speak"], ["You’re staring right at it, Murray.", "Right. Maybe you should hold it.", "speak"]]],
+   ["Narrator", "You unpack {meal} and look up at the night sky.", null],
+   ["Narrator", "A security light comes on. Murray flies a full lap before catching himself.", null],
+   ["Murray the Moth", "“I used to watch meteor showers with my sister. She’d count the stars. I’d count the planes.”", [["Which one’s that?", "Flight 206. My old favorite.", "speak"], ["I’m starting to think you’d watch anything that glows.", "Well, yes. I thought you knew that.", "speak"]]],
+   ["Murray the Moth", "“There’s a better view tomorrow. Want to come?”", [["I’ll bring the blanket this time.", "He folds it carefully and puts it in your hands.", "yes"], ["I’m pretty tired.", "Murray lights the way back with his little red torch.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nMurray has brought a picnic blanket and a little red flashlight.", null],
+   ["Murray the Moth", "“I read that red light won’t spoil our night vision. Is it working?”", [["How many fingers am I holding up?", "Three. Oh, good. I thought you were waving goodbye.", "speak"], ["You’re staring right at it, Murray.", "Right. Maybe you should hold it.", "speak"]]],
+   ["Narrator", "You unpack {meal} and look up at the night sky.", null],
+   ["Narrator", "A neighbor switches off the porch light. A whole patch of stars appears.", null],
+   ["Murray the Moth", "“I used to watch meteor showers with my sister. She’d count the stars. I’d count the planes.”", [["Which one’s that?", "Flight 206. My old favorite.", "speak"], ["I’m starting to think you’d watch anything that glows.", "Well, yes. I thought you knew that.", "speak"]]],
+   ["Murray the Moth", "“There’s a better view tomorrow. Want to come?”", [["I’ll bring the blanket this time.", "He folds it carefully and puts it in your hands.", "yes"], ["I’m pretty tired.", "Murray lights the way back with his little red torch.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nMurray has found a patch of grass with a clear view of the sky.", null],
+   ["Narrator", "Murray holds up three fingers and grins at you.", null],
+   ["Murray the Moth", "“First shooting star gets a wish. Are we telling each other?”", [["Let’s keep them secret.", "Okay. I’m a terrible liar, so don’t look at me.", "speak"], ["Tell me yours first.", "I was hoping you’d want to do this again.", "speak"]]],
+   ["Narrator", "You talk about {plan} while you wait for the sky to clear.", null],
+   ["Narrator", "The only streak of light for twenty minutes is a plane.", null],
+   ["Murray the Moth", "“Did you see that one? I missed it. I was looking at you.”", [["I missed it for the same reason.", "Oh. I think that’s better, actually.", "speak"], ["You picked the wrong night to pay attention.", "I don’t think I did.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nMurray has found a patch of grass with a clear view of the sky.", null],
+   ["Narrator", "He hands you the flashlight before he even says hello.", null],
+   ["Murray the Moth", "“First shooting star gets a wish. Are we telling each other?”", [["Let’s keep them secret.", "Okay. I’m a terrible liar, so don’t look at me.", "speak"], ["Tell me yours first.", "I was hoping you’d want to do this again.", "speak"]]],
+   ["Narrator", "You talk about {plan} while you wait for the sky to clear.", null],
+   ["Narrator", "The only streak of light for twenty minutes is a plane.", null],
+   ["Murray the Moth", "“Did you see that one? I missed it. I was looking at you.”", [["I missed it for the same reason.", "Oh. I think that’s better, actually.", "speak"], ["You picked the wrong night to pay attention.", "I don’t think I did.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nMurray has found a patch of grass with a clear view of the sky.", null],
+   ["Narrator", "Murray holds up three fingers and grins at you.", null],
+   ["Murray the Moth", "“First shooting star gets a wish. Are we telling each other?”", [["Let’s keep them secret.", "Okay. I’m a terrible liar, so don’t look at me.", "speak"], ["Tell me yours first.", "I was hoping you’d want to do this again.", "speak"]]],
+   ["Narrator", "You talk about {plan} while you wait for the sky to clear.", null],
+   ["Narrator", "A silver streak crosses the sky, followed by another.", null],
+   ["Murray the Moth", "“Did you see that one? I missed it. I was looking at you.”", [["I missed it for the same reason.", "Oh. I think that’s better, actually.", "speak"], ["You picked the wrong night to pay attention.", "I don’t think I did.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nMurray has found a patch of grass with a clear view of the sky.", null],
+   ["Narrator", "He hands you the flashlight before he even says hello.", null],
+   ["Murray the Moth", "“First shooting star gets a wish. Are we telling each other?”", [["Let’s keep them secret.", "Okay. I’m a terrible liar, so don’t look at me.", "speak"], ["Tell me yours first.", "I was hoping you’d want to do this again.", "speak"]]],
+   ["Narrator", "You talk about {plan} while you wait for the sky to clear.", null],
+   ["Narrator", "A silver streak crosses the sky, followed by another.", null],
+   ["Murray the Moth", "“Did you see that one? I missed it. I was looking at you.”", [["I missed it for the same reason.", "Oh. I think that’s better, actually.", "speak"], ["You picked the wrong night to pay attention.", "I don’t think I did.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nMurray has found a spot with a view of the night sky.", null],
+   ["Murray the Moth", "“Hi, {player}. I checked the forecast this time.”", null],
+   ["Murray the Moth", "“I found a quieter spot tonight. Can you hear the crickets?”", [["Scoot over. I’ll listen with you.", "I was hoping you’d sit closer.", "speak"], ["I’m bored already.", "Oh. We can head back.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A motion sensor keeps turning on a floodlight every time Murray flutters.", null],
+   ["Murray the Moth", "“Do you mind when I get distracted?”", [["You always find your way back to me.", "It’s getting easier.", "speak"], ["It makes me feel invisible.", "I’m sorry. I’ll turn my chair around.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nMurray has found a spot with a view of the night sky.", null],
+   ["Murray the Moth", "“Hi, {player}. I checked the forecast this time.”", null],
+   ["Murray the Moth", "“I found a quieter spot tonight. Can you hear the crickets?”", [["Scoot over. I’ll listen with you.", "I was hoping you’d sit closer.", "speak"], ["I’m bored already.", "Oh. We can head back.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Murray the Moth", "“Do you mind when I get distracted?”", [["You always find your way back to me.", "It’s getting easier.", "speak"], ["It makes me feel invisible.", "I’m sorry. I’ll turn my chair around.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nMurray has found a spot with a view of the night sky.", null],
+   ["Murray the Moth", "“Hi, {player}. I checked the forecast this time.”", null],
+   ["Murray the Moth", "“I found an old telescope. Want first look?”", [["Only if you’ll show me where to point it.", "Here. A little to the left. That’s Saturn.", "speak"], ["I’d rather use my phone.", "Okay. Just dim the screen a little.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A motion sensor keeps turning on a floodlight every time Murray flutters.", null],
+   ["Murray the Moth", "“Do you mind when I get distracted?”", [["You always find your way back to me.", "It’s getting easier.", "speak"], ["It makes me feel invisible.", "I’m sorry. I’ll turn my chair around.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nMurray has found a spot with a view of the night sky.", null],
+   ["Murray the Moth", "“Hi, {player}. I checked the forecast this time.”", null],
+   ["Murray the Moth", "“I found an old telescope. Want first look?”", [["Only if you’ll show me where to point it.", "Here. A little to the left. That’s Saturn.", "speak"], ["I’d rather use my phone.", "Okay. Just dim the screen a little.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Murray the Moth", "“Do you mind when I get distracted?”", [["You always find your way back to me.", "It’s getting easier.", "speak"], ["It makes me feel invisible.", "I’m sorry. I’ll turn my chair around.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Murray the Moth", "“All the way here I kept thinking how nice it’d be to go home together. Every night. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. Did you see the lights come on? Me neither.", "marry"], ["No, I’m not ready.", "Okay. Can we sit here a bit longer? I’m happy just being here.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nMurray brings out the lamp from your first apartment. He’s tied a ribbon around it.", null],
+   ["Murray the Moth", "“Remember when we had to take turns switching it off?”", [["You always took the long way around.", "Three laps. Four if I’d had coffee.", "speak"], ["I hated that thing.", "Oh. I thought you’d like seeing it again.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Murray the Moth", "“Where should we put it now?”", [["By the chair where we read together.", "I love when you read the funny parts out loud.", "speak"], ["In the trash with the rest of your stuff.", "I’ll pack it up.", "speak"]]],
+   ["Murray the Moth", "“Can we leave the porch light on a little longer?”", [["I’ll sit out there with you.", "You share the porch swing until the stars come out.", "yes"], ["Let’s watch from the window.", "Murray tucks a blanket around you both.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nMurray holds your old honeymoon sweater up to the light.", null],
+   ["Murray the Moth", "“I owe you an apology. I got hungry while I was packing.”", [["Wait. Are those holes shaped like stars?", "I tried to turn it into the sky from our honeymoon.", "speak"], ["You always ruin my things.", "I’ll mend it tonight.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Murray the Moth", "“Can we go back there for our anniversary?”", [["Same little room, same view.", "I’ll bring my own snacks.", "speak"], ["I’d rather go alone.", "I didn’t realize you felt that way.", "speak"]]],
+   ["Murray the Moth", "I found my old nightlight. I keep imagining it in a nursery. Do you want kids, {player}?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Murray the Moth", "“Can we leave the porch light on a little longer?”", [["I’ll sit out there with you.", "You share the porch swing until the stars come out.", "yes"], ["Let’s watch from the window.", "Murray tucks a blanket around you both.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Truck"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Truck is parked facing your table. His engine is off. A folded menu is tucked under one wiper.", null],
+   ["Truck", "“Hey, {player}. Good to finally meet you.”", null],
+   ["Truck", "“You’ve been staring at me for a minute. Everything okay?”", [["I’m trying to figure out where to make eye contact.", "Windshield’s fine. Most people talk to the grille.", "speak"], ["Are you seriously a truck?", "It was in my bio.", "speak"]]],
+   ["Narrator", "Your order of {meal} is already on the table.", null],
+   ["Truck", "“Shoot. You said you hated that. Let’s get you something else.”", null],
+   ["Narrator", "You tell him about {plan}. His radio is on low.", null],
+   ["Narrator", "A love song cuts out halfway through the chorus. A commercial for hemorrhoid cream takes its place.", null],
+   ["Truck", "“I swear I had a whole playlist ready.”", [["Leave it. I want to hear the side effects.", "Well, there goes the mood. And apparently my blood pressure.", "speak"], ["Can we turn that off?", "Yeah. Sorry. That was supposed to be our song.", "speak"]]],
+   ["Narrator", "You mention that “{on}” is a turn-on. The radio volume drops another notch.", null],
+   ["Truck", "“Same table next time? You pick the music.”", [["I’ve got just the song.", "Truck saves a radio preset under your name.", "yes"], ["I think I’ll pass.", "The music fades as you finish your drink.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, Truck is parked facing your table. His engine is off. A folded menu is tucked under one wiper.", null],
+   ["Truck", "“Hey, {player}. Good to finally meet you.”", null],
+   ["Truck", "“You’ve been staring at me for a minute. Everything okay?”", [["I’m trying to figure out where to make eye contact.", "Windshield’s fine. Most people talk to the grille.", "speak"], ["Are you seriously a truck?", "It was in my bio.", "speak"]]],
+   ["Narrator", "Your order of {meal} is already on the table.", null],
+   ["Truck", "“I remembered your order. Had it written on the back of my registration.”", null],
+   ["Narrator", "You tell him about {plan}. His radio is on low.", null],
+   ["Truck", "“I made a playlist for tonight. How soon is too soon for a love song?”", [["Depends. Did you make it for me?", "Every last track.", "speak"], ["We just met.", "Right. Weather report it is.", "speak"]]],
+   ["Narrator", "You mention that “{on}” is a turn-on. The radio volume drops another notch.", null],
+   ["Truck", "“Same table next time? You pick the music.”", [["I’ve got just the song.", "Truck saves a radio preset under your name.", "yes"], ["I think I’ll pass.", "The music fades as you finish your drink.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nTruck is parked in the same spot across from your table. The display on his radio reads HI, {player}.", null],
+   ["Truck", "“You’re in charge of the music. What’s first?”", [["Something slow.", "Okay. I’ll keep it low enough that we can talk.", "speak"], ["Something embarrassing.", "You’re about to find out how much I like boy bands.", "speak"]]],
+   ["Narrator", "You’re halfway through your {meal} when you notice a little heart drawn in the dust on his windshield.", null],
+   ["Narrator", "The song starts over for the fourth time. The repeat button is stuck.", null],
+   ["Truck", "“Can I tell you something? I spent an hour picking that first song.”", [["I like knowing you thought about me.", "An hour’s the part I’m admitting to.", "speak"], ["You know I would’ve been happy just talking, right?", "Good. I’ve been looking forward to that part.", "speak"]]],
+   ["Truck", "“Want to make a playlist together next time?”", [["I’ll think of a title.", "Your phone lights up with an invitation to a shared playlist.", "yes"], ["Maybe another time.", "He leaves the last song playing quietly.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nTruck is parked in the same spot across from your table. The display on his radio reads HI, {player}.", null],
+   ["Truck", "“You’re in charge of the music. What’s first?”", [["Something slow.", "Okay. I’ll keep it low enough that we can talk.", "speak"], ["Something embarrassing.", "You’re about to find out how much I like boy bands.", "speak"]]],
+   ["Narrator", "You’re halfway through your {meal} when you notice a little heart drawn in the dust on his windshield.", null],
+   ["Narrator", "The chorus comes on just as you start humming along.", null],
+   ["Truck", "“Can I tell you something? I spent an hour picking that first song.”", [["I like knowing you thought about me.", "An hour’s the part I’m admitting to.", "speak"], ["You know I would’ve been happy just talking, right?", "Good. I’ve been looking forward to that part.", "speak"]]],
+   ["Truck", "“Want to make a playlist together next time?”", [["I’ll think of a title.", "Your phone lights up with an invitation to a shared playlist.", "yes"], ["Maybe another time.", "He leaves the last song playing quietly.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nTruck is parked opposite you. A little cassette in a clear plastic case sits beside your plate.", null],
+   ["Narrator", "The label reads SIDE A • SLOW SONGS.", null],
+   ["Truck", "“What should we call our tape?”", [["Songs for Two.", "I like that. Handwriting’s all yours.", "speak"], ["Greatest Hits of Three Dates.", "Pretty short album. Strong opening, though.", "speak"]]],
+   ["Narrator", "You pencil in a song that reminds you of {plan}.", null],
+   ["Narrator", "The pencil snaps. Truck admits it came free with a tire gauge.", null],
+   ["Truck", "“There’s room for one more. Can I save it for our first dance?”", [["You’ve thought about that?", "Yeah. I keep picturing you dancing right here.", "speak"], ["That’s a big song to pick.", "It is. We don’t have to pick it tonight.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nTruck is parked opposite you. A little cassette in a clear plastic case sits beside your plate.", null],
+   ["Narrator", "The label reads SIDE A • BOY BANDS. Someone has underlined it twice.", null],
+   ["Truck", "“What should we call our tape?”", [["Songs for Two.", "I like that. Handwriting’s all yours.", "speak"], ["Greatest Hits of Three Dates.", "Pretty short album. Strong opening, though.", "speak"]]],
+   ["Narrator", "You pencil in a song that reminds you of {plan}.", null],
+   ["Narrator", "The pencil snaps. Truck admits it came free with a tire gauge.", null],
+   ["Truck", "“There’s room for one more. Can I save it for our first dance?”", [["You’ve thought about that?", "Yeah. I keep picturing you dancing right here.", "speak"], ["That’s a big song to pick.", "It is. We don’t have to pick it tonight.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nTruck is parked opposite you. A little cassette in a clear plastic case sits beside your plate.", null],
+   ["Narrator", "The label reads SIDE A • SLOW SONGS.", null],
+   ["Truck", "“What should we call our tape?”", [["Songs for Two.", "I like that. Handwriting’s all yours.", "speak"], ["Greatest Hits of Three Dates.", "Pretty short album. Strong opening, though.", "speak"]]],
+   ["Narrator", "You pencil in a song that reminds you of {plan}.", null],
+   ["Narrator", "The last title fits perfectly on the label.", null],
+   ["Truck", "“There’s room for one more. Can I save it for our first dance?”", [["You’ve thought about that?", "Yeah. I keep picturing you dancing right here.", "speak"], ["That’s a big song to pick.", "It is. We don’t have to pick it tonight.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nTruck is parked opposite you. A little cassette in a clear plastic case sits beside your plate.", null],
+   ["Narrator", "The label reads SIDE A • BOY BANDS. Someone has underlined it twice.", null],
+   ["Truck", "“What should we call our tape?”", [["Songs for Two.", "I like that. Handwriting’s all yours.", "speak"], ["Greatest Hits of Three Dates.", "Pretty short album. Strong opening, though.", "speak"]]],
+   ["Narrator", "You pencil in a song that reminds you of {plan}.", null],
+   ["Narrator", "The last title fits perfectly on the label.", null],
+   ["Truck", "“There’s room for one more. Can I save it for our first dance?”", [["You’ve thought about that?", "Yeah. I keep picturing you dancing right here.", "speak"], ["That’s a big song to pick.", "It is. We don’t have to pick it tonight.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nTruck is parked at your usual table. The tape is still in the deck.", null],
+   ["Truck", "“I left the last spot blank. Was that okay?”", [["I’m glad you did.", "We’ve got time.", "speak"], ["Can we play the first song again?", "I’ve got it cued up.", "speak"]]],
+   ["Narrator", "You eat {meal} while he plays side A. The tape warbles a little.", null],
+   ["Truck", "“What’s your favorite part of these nights?”", [["You always let me finish my stories.", "I like all the little detours.", "speak"], ["Honestly? The food.", "Fair. You’ve barely looked up.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nTruck is parked at your usual table. The tape is still in the deck.", null],
+   ["Truck", "“I left the last spot blank. Was that okay?”", [["I’m glad you did.", "We’ve got time.", "speak"], ["Can we play the first song again?", "I’ve got it cued up.", "speak"]]],
+   ["Narrator", "You eat {meal} while he plays side A. You know the words by now.", null],
+   ["Truck", "“What’s your favorite part of these nights?”", [["You always let me finish my stories.", "I like all the little detours.", "speak"], ["Honestly? The food.", "Fair. You’ve barely looked up.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nTruck is parked beside your table. There’s a dedication coming up on the radio.", null],
+   ["Truck", "“You ever had a song dedicated to you?”", [["Is that why you’re so quiet?", "I’ve been on hold since six.", "speak"], ["No. Why?", "Listen for your name.", "speak"]]],
+   ["Narrator", "The host reads out your name completely wrong. Truck is mortified.", null],
+   ["Truck", "“Too much?”", [["Just enough.", "Good. The rest of the message was a lot worse.", "speak"], ["A little.", "I’ll keep the next one between us.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nTruck is parked beside your table. There’s a dedication coming up on the radio.", null],
+   ["Truck", "“You ever had a song dedicated to you?”", [["Is that why you’re so quiet?", "I’ve been on hold since six.", "speak"], ["No. Why?", "Listen for your name.", "speak"]]],
+   ["Narrator", "The host reads out a message for {player} from “a very big fan.”", null],
+   ["Truck", "“Too much?”", [["Just enough.", "Good. The rest of the message was a lot worse.", "speak"], ["A little.", "I’ll keep the next one between us.", "speak"]]],
+   ["Narrator", "You notice a little velvet box tucked inside the cassette case.", null],
+   ["Truck", "“I keep saving my favorite songs for you. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. You should see how good our names look on that label.", "marry"], ["No, I’m not ready.", "Okay. We can leave that last song open.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nTruck is parked at your usual table. Your wedding tape is playing softly.", null],
+   ["Truck", "“Remember the song we picked for our wedding?”", [["I still know every word.", "I’ve got the instrumental if you want to prove it.", "speak"], ["You played it six times.", "I was nervous. And the button stuck.", "speak"]]],
+   ["Narrator", "You finish your {meal} as the radio fades to a low hum.", null],
+   ["Truck", "“What should we put on side B?”", [["Our Sunday morning songs.", "The ones you sing while you make coffee?", "speak"], ["I like the quiet.", "I’ll leave it blank.", "speak"]]],
+   ["Truck", "“One more song before we call it a night?”", [["Our favorite, please.", "You tap out the beat on the table.", "yes"], ["Let’s just talk.", "The radio goes quiet. You have his full attention.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nTruck is parked across the table from you. Your anniversary card is propped against the sugar bowl.", null],
+   ["Truck", "“Did you read the card yet?”", [["You kept the label from our first tape!", "Still got your handwriting on it.", "speak"], ["You spelled anniversary wrong.", "Ran out of room halfway through.", "speak"]]],
+   ["Narrator", "You finish your {meal} as the radio fades to a low hum.", null],
+   ["Truck", "“Want to make a new tape every year?”", [["We’ll need a bigger shelf.", "Already put one on the list.", "speak"], ["Only if I pick the music.", "You’ve always had better taste.", "speak"]]],
+   ["Truck", "I keep imagining a little voice singing along with us. Do you want kids?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Truck", "“One more song before we call it a night?”", [["Our favorite, please.", "You tap out the beat on the table.", "yes"], ["Let’s just talk.", "The radio goes quiet. You have his full attention.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Wheezy"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Wheezy is curled up on a cushion at the table. Only her nose pokes over the edge.", null],
+   ["Wheezy", "“Oh! Hi! Hi!”", null],
+   ["Narrator", "Wheezy sniffs your hand.", null],
+   ["Wheezy", "“You had food before you came here.”", [["How did you know?", "You smell like fries. Also, there’s one sticking out of your pocket.", "speak"], ["Do you want some of my fries?", "…How many?", "speak"]]],
+   ["Narrator", "Her tail thumps against the cushion. The rest of her stays exactly where it is.", null],
+   ["Narrator", "Wheezy smells your {meal} before you see it.", null],
+   ["Wheezy", "“Look how nicely I’m sitting. Right here. Under your fork.”", null],
+   ["Narrator", "You suggest {plan}. Wheezy rests her chin on the table and sighs.", null],
+   ["Narrator", "You notice a muddy paw print next to “birthday girl” on the order slip.", null],
+   ["Wheezy", "“Shhh. They sing, I look cute, we get cake. If they ask, I’m four.”", [["Happy birthday, sweet girl.", "Awoooo! Sorry. I always come in early.", "speak"], ["How long have you been four?", "Since the first time it got me cake.", "speak"]]],
+   ["Narrator", "You put “{beige}” under beige flags. You might add “fake snores when it’s time to pay.”", null],
+   ["Wheezy", "“Same table tomorrow? They know me here.”", [["I’ll bring snacks.", "Her tail starts up again.", "yes"], ["I’ll let you nap.", "One eye opens. She’s still watching your fries.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, Wheezy is curled up on a cushion at the table. Only her nose pokes over the edge.", null],
+   ["Wheezy", "“Oh! Hi! Hi!”", null],
+   ["Narrator", "Wheezy sniffs your hand.", null],
+   ["Wheezy", "“You had food before you came here.”", [["How did you know?", "You smell like fries. Also, there’s one sticking out of your pocket.", "speak"], ["Do you want some of my fries?", "…How many?", "speak"]]],
+   ["Narrator", "Her tail thumps against the cushion. The rest of her stays exactly where it is.", null],
+   ["Narrator", "Wheezy smells your {meal} before you see it.", null],
+   ["Wheezy", "“You don’t want it? Drop it. Sorry. Inside woof. Drop it.”", null],
+   ["Narrator", "You suggest {plan}. Wheezy rests her chin on the table and sighs.", null],
+   ["Wheezy", "“I saved you half my biscuit. Had to nap on it so I wouldn’t eat it.”", [["We can split it.", "Oh, good. I already licked my side.", "speak"], ["It’s covered in fur.", "You’re welcome. That’s real pug.", "speak"]]],
+   ["Narrator", "You put “{beige}” under beige flags. You might add “fake snores when it’s time to pay.”", null],
+   ["Wheezy", "“Same table tomorrow? They know me here.”", [["I’ll bring snacks.", "Her tail starts up again.", "yes"], ["I’ll let you nap.", "One eye opens. She’s still watching your fries.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nWheezy is tucked into the sunny seat at the table. Her chin rests on a folded napkin.", null],
+   ["Wheezy", "“You’re blocking my sun. Actually, wait. You’re warm too. Can I borrow something?”", [["You can rest your chin on my hand.", "Excellent. You’re on pillow duty.", "speak"], ["Want my scarf for a pillow?", "Smells like you. And a little bit like lunch. Perfect.", "speak"]]],
+   ["Narrator", "You start on your {meal}. Wheezy’s eyes follow every bite.", null],
+   ["Narrator", "She sneezes into the napkin, then pretends nothing happened.", null],
+   ["Wheezy", "“Do you think I’m lazy?”", [["I think you’re very good at relaxing.", "Finally. Somebody recognizes talent.", "speak"], ["You’ve been chewing the same biscuit for ten minutes.", "I’m making it last. You could learn something.", "speak"]]],
+   ["Wheezy", "“Back here tomorrow? I’ve got plans.”", [["Should I bring anything?", "She gives your pocket a very pointed sniff.", "yes"], ["I’ll have to see.", "She falls asleep before you finish the sentence.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nWheezy is tucked into the sunny seat at the table. Her chin rests on a folded napkin.", null],
+   ["Wheezy", "“You’re blocking my sun. Actually, wait. You’re warm too. Can I borrow something?”", [["You can rest your chin on my hand.", "Excellent. You’re on pillow duty.", "speak"], ["Want my scarf for a pillow?", "Smells like you. And a little bit like lunch. Perfect.", "speak"]]],
+   ["Narrator", "You start on your {meal}. Wheezy’s eyes follow every bite.", null],
+   ["Narrator", "Her eyelids droop. One ear stays pointed at your plate.", null],
+   ["Wheezy", "“Do you think I’m lazy?”", [["I think you’re very good at relaxing.", "Finally. Somebody recognizes talent.", "speak"], ["You’ve been chewing the same biscuit for ten minutes.", "I’m making it last. You could learn something.", "speak"]]],
+   ["Wheezy", "“Back here tomorrow? I’ve got plans.”", [["Should I bring anything?", "She gives your pocket a very pointed sniff.", "yes"], ["I’ll have to see.", "She falls asleep before you finish the sentence.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nWheezy is snug on her cushion at the table, a paper crown tilted over one ear. There’s a second crown on your plate.", null],
+   ["Narrator", "Her chin is already lined up with your hand. You’re back on pillow duty.", null],
+   ["Wheezy", "“If anyone asks, it’s my birthday. Got it?”", [["How old are you turning?", "Four. It went great last time.", "speak"], ["Your secret’s safe with me.", "Good human. You can have the bigger slice.", "speak"]]],
+   ["Narrator", "You suggest {plan}. Wheezy considers it until she hears the dessert cart.", null],
+   ["Narrator", "The date on last week’s birthday coupon gives her away.", null],
+   ["Wheezy", "“See that frosting flower? I saved it for you.”", [["Is that a tooth mark?", "I had to carry it somehow.", "speak"], ["That’s really sweet of you. Let’s split it.", "I was hoping you’d say that. I call the big half.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nWheezy is snug on her cushion at the table, a paper crown tilted over one ear. There’s a second crown on your plate.", null],
+   ["Narrator", "Your scarf is folded under her chin. Apparently it belongs to her now.", null],
+   ["Wheezy", "“If anyone asks, it’s my birthday. Got it?”", [["How old are you turning?", "Four. It went great last time.", "speak"], ["Your secret’s safe with me.", "Good human. You can have the bigger slice.", "speak"]]],
+   ["Narrator", "You suggest {plan}. Wheezy considers it until she hears the dessert cart.", null],
+   ["Narrator", "The date on last week’s birthday coupon gives her away.", null],
+   ["Wheezy", "“See that frosting flower? I saved it for you.”", [["Is that a tooth mark?", "I had to carry it somehow.", "speak"], ["That’s really sweet of you. Let’s split it.", "I was hoping you’d say that. I call the big half.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nWheezy is snug on her cushion at the table, a paper crown tilted over one ear. There’s a second crown on your plate.", null],
+   ["Narrator", "Her chin is already lined up with your hand. You’re back on pillow duty.", null],
+   ["Wheezy", "“If anyone asks, it’s my birthday. Got it?”", [["How old are you turning?", "Four. It went great last time.", "speak"], ["Your secret’s safe with me.", "Good human. You can have the bigger slice.", "speak"]]],
+   ["Narrator", "You suggest {plan}. Wheezy considers it until she hears the dessert cart.", null],
+   ["Narrator", "Her tail drums out the birthday song against her cushion.", null],
+   ["Wheezy", "“See that frosting flower? I saved it for you.”", [["Is that a tooth mark?", "I had to carry it somehow.", "speak"], ["That’s really sweet of you. Let’s split it.", "I was hoping you’d say that. I call the big half.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nWheezy is snug on her cushion at the table, a paper crown tilted over one ear. There’s a second crown on your plate.", null],
+   ["Narrator", "Your scarf is folded under her chin. Apparently it belongs to her now.", null],
+   ["Wheezy", "“If anyone asks, it’s my birthday. Got it?”", [["How old are you turning?", "Four. It went great last time.", "speak"], ["Your secret’s safe with me.", "Good human. You can have the bigger slice.", "speak"]]],
+   ["Narrator", "You suggest {plan}. Wheezy considers it until she hears the dessert cart.", null],
+   ["Narrator", "Her tail drums out the birthday song against her cushion.", null],
+   ["Wheezy", "“See that frosting flower? I saved it for you.”", [["Is that a tooth mark?", "I had to carry it somehow.", "speak"], ["That’s really sweet of you. Let’s split it.", "I was hoping you’d say that. I call the big half.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nWheezy is settled at the table with a squeaky duck under one paw.", null],
+   ["Wheezy", "“I brought you my duck. Know what that means?”", [["You trust me?", "Yes. Also, you’re legally required to give it back.", "speak"], ["You want me to wash it?", "Don’t you dare. It took months to get that smell.", "speak"]]],
+   ["Narrator", "You tell her about {plan}. The duck squeaks every time you pause.", null],
+   ["Wheezy", "“You still like sitting here with me, right?”", [["Of course I do.", "Good. I kept your seat warm.", "speak"], ["Even when you snore.", "That’s my happy noise.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nWheezy is settled at the table with a squeaky duck under one paw.", null],
+   ["Wheezy", "“I brought you my duck. Know what that means?”", [["You trust me?", "Yes. Also, you’re legally required to give it back.", "speak"], ["You want me to wash it?", "Don’t you dare. It took months to get that smell.", "speak"]]],
+   ["Narrator", "You tell her about {plan}. She listens with her head tilted.", null],
+   ["Wheezy", "“You still like sitting here with me, right?”", [["Of course I do.", "Good. I kept your seat warm.", "speak"], ["Even when you snore.", "That’s my happy noise.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nWheezy is perched on two cushions at the table. For once you’re eye to eye.", null],
+   ["Wheezy", "“Notice anything different?”", [["You’re taller.", "Thank you. I’ve been working on myself.", "speak"], ["That’s my cushion.", "Our cushion.", "speak"]]],
+   ["Narrator", "A crumb of {meal} lands on her nose. She goes cross-eyed trying to see it.", null],
+   ["Wheezy", "“Can you scratch behind my ears?”", [["Right here?", "Mrrrf. Cancel your afternoon.", "speak"], ["My hands are full.", "I can help with that.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nWheezy is perched on two cushions at the table. For once you’re eye to eye.", null],
+   ["Wheezy", "“Notice anything different?”", [["You’re taller.", "Thank you. I’ve been working on myself.", "speak"], ["That’s my cushion.", "Our cushion.", "speak"]]],
+   ["Narrator", "A crumb of {meal} lands on her nose. One quick lick and it’s gone.", null],
+   ["Wheezy", "“Can you scratch behind my ears?”", [["Right here?", "Mrrrf. Cancel your afternoon.", "speak"], ["My hands are full.", "I can help with that.", "speak"]]],
+   ["Narrator", "Under the edge of Wheezy’s cushion, you spot a little velvet box.", null],
+   ["Wheezy", "“I saved you the best spot on my cushion. Forever, if you want it. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do! Did you hear that? That was my tail hitting the table.", "marry"], ["No, I’m not ready.", "Okay. You can still sit by me.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nWheezy is nestled in her chair at the table. Her wedding bow is still a little crooked.", null],
+   ["Wheezy", "“Remember how quiet I was during our vows?”", [["You were asleep.", "I heard the important bits.", "speak"], ["I could hear you snoring.", "Those were happy snores.", "speak"]]],
+   ["Narrator", "The last bite of {meal} is sitting on your fork. Wheezy has gone very still.", null],
+   ["Wheezy", "“What else did you promise me at the wedding?”", [["For better or for worse.", "And belly rubs. You whispered that part.", "speak"], ["I think you wrote it on my vows.", "You signed it.", "speak"]]],
+   ["Wheezy", "“Five more minutes right here?”", [["Take all the time you need.", "Her eyes close. Her chin grows heavy on your hand.", "yes"], ["Only five.", "She’s already snoring.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nWheezy is tucked into her cushion at the table. A napkin in front of her has a very uneven rectangle drawn on it.", null],
+   ["Wheezy", "“That’s our bed. See the little bit in the corner? That’s yours.”", [["You can sleep on my chest.", "Deal. Try to breathe less bouncy.", "speak"], ["Where am I supposed to put my legs?", "Have you tried curling up?", "speak"]]],
+   ["Narrator", "The last bite of {meal} is sitting on your fork. Wheezy has gone very still.", null],
+   ["Wheezy", "“If I wake you up tonight, will you lift the blanket?”", [["Always.", "Good. I’ll probably want out again in a minute.", "speak"], ["You could use your paws.", "Or I could put my cold nose on your back.", "speak"]]],
+   ["Wheezy", "I saw a tiny human drop a whole waffle once. Got me thinking. Would you want kids someday?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Wheezy", "“Five more minutes right here?”", [["Take all the time you need.", "Her eyes close. Her chin grows heavy on your hand.", "yes"], ["Only five.", "She’s already snoring.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Totally Not Edward"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Totally Not Edward stands up the moment he sees you.", null],
+   ["Totally Not Edward", "“You came.”", null],
+   ["Totally Not Edward", "“I spent the entire afternoon convincing myself you wouldn’t.”", null],
+   ["Totally Not Edward", "“And now that you’re here, I’ve forgotten everything I wanted to say.”", [["That’s actually kind of cute.", "You’re smiling. Oh, that’s made it considerably worse.", "speak"], ["We’ve been here for thirty seconds.", "Thirty seconds to you, perhaps.", "speak"]]],
+   ["Narrator", "He sets down {meal} and waits for your verdict.", null],
+   ["Totally Not Edward", "“I drove three hours to find the place you mentioned. I hope it tastes the way you remember.”", null],
+   ["Narrator", "He hands you an invitation to try {plan}, written in perfect cursive.", null],
+   ["Narrator", "A binder slips out of his coat. Your name is on the cover.", null],
+   ["Totally Not Edward", "“I wrote down a few things you might say. When you said “okay,” did you mean it warmly or… was that goodbye?”", [["Close the binder. Ask me how I feel.", "All right. How do you feel? Please take your time. I’m terrified.", "speak"], ["Turn to the page where I leave.", "I was hoping we could skip that chapter.", "speak"]]],
+   ["Narrator", "A note falls out of his pocket. “Avoid discussing {off}.” He snatches it back.", null],
+   ["Totally Not Edward", "“May I play you something tomorrow? I wrote it for piano.”", [["One song. Just us.", "At midnight you get a recording of the tune you tapped on the table.", "yes"], ["I’d like a quiet night alone.", "He vanishes. A moment later he’s back for his pen.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "At {place}, Totally Not Edward stands up the moment he sees you.", null],
+   ["Totally Not Edward", "“You came.”", null],
+   ["Totally Not Edward", "“I spent the entire afternoon convincing myself you wouldn’t.”", null],
+   ["Totally Not Edward", "“And now that you’re here, I’ve forgotten everything I wanted to say.”", [["That’s actually kind of cute.", "You’re smiling. Oh, that’s made it considerably worse.", "speak"], ["We’ve been here for thirty seconds.", "Thirty seconds to you, perhaps.", "speak"]]],
+   ["Narrator", "He sets down {meal} and waits for your verdict.", null],
+   ["Totally Not Edward", "“You hate it. Of course you do. Give me a moment to mourn those three hours.”", null],
+   ["Narrator", "He hands you an invitation to try {plan}, written in perfect cursive.", null],
+   ["Totally Not Edward", "“I can hear every thought in this room except yours. It’s been a long time since I’ve had to wonder if someone likes me.”", [["Want a hint?", "Please. I’m trying to be patient. I’m doing terribly.", "speak"], ["I’d like to keep it that way.", "Of course. Forgive me for asking.", "speak"]]],
+   ["Narrator", "A note falls out of his pocket. “Avoid discussing {off}.” He snatches it back.", null],
+   ["Totally Not Edward", "“May I play you something tomorrow? I wrote it for piano.”", [["One song. Just us.", "At midnight you get a recording of the tune you tapped on the table.", "yes"], ["I’d like a quiet night alone.", "He vanishes. A moment later he’s back for his pen.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #2 · {place}\nHe’s brought a small keyboard. There’s a note taped over one key that says DO NOT PRESS.", null],
+   ["Totally Not Edward", "“I wrote you something. Would you like the short version or the one I stayed up all night finishing?”", [["Play the whole thing.", "I was hoping you’d say that. You may want to sit down.", "speak"], ["Let’s start with the short one.", "Of course. I’ll skip the storm.", "speak"]]],
+   ["Narrator", "He pauses while you eat {meal}.", null],
+   ["Narrator", "His sleeve catches the demo button. A cheerful polka fills the silence.", null],
+   ["Totally Not Edward", "“I usually know what people think of my music before I finish. With you, I have to ask.”", [["Play it again.", "You have no idea how long I’ve waited to hear those words.", "speak"], ["I liked the silence at the end.", "Then allow me to extend it.", "speak"]]],
+   ["Totally Not Edward", "“Will you stay up for the sunrise with me?”", [["I’ll bring coffee.", "A moment later he texts you the exact time of dawn.", "yes"], ["I need my sleep.", "He promises to keep the piano quiet.", "no"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #2 · {place}\nHe’s brought a small keyboard. There’s a note taped over one key that says DO NOT PRESS.", null],
+   ["Totally Not Edward", "“I wrote you something. Would you like the short version or the one I stayed up all night finishing?”", [["Play the whole thing.", "I was hoping you’d say that. You may want to sit down.", "speak"], ["Let’s start with the short one.", "Of course. I’ll skip the storm.", "speak"]]],
+   ["Narrator", "He pauses while you eat {meal}.", null],
+   ["Narrator", "You realize the melody follows the rhythm you’ve been tapping on the table.", null],
+   ["Totally Not Edward", "“I usually know what people think of my music before I finish. With you, I have to ask.”", [["Play it again.", "You have no idea how long I’ve waited to hear those words.", "speak"], ["I liked the silence at the end.", "Then allow me to extend it.", "speak"]]],
+   ["Totally Not Edward", "“Will you stay up for the sunrise with me?”", [["I’ll bring coffee.", "A moment later he texts you the exact time of dawn.", "yes"], ["I need my sleep.", "He promises to keep the piano quiet.", "no"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #3 · {place}\nThe sky is turning pink. He’s buttoned his coat all the way up to his chin.", null],
+   ["Narrator", "He hums the last bars of the long version under his breath.", null],
+   ["Totally Not Edward", "“I should warn you. I look a little different in daylight.”", [["Can I sit beside you?", "Please. I’m much braver when you’re close.", "speak"], ["Is this why you picked the darkest corner?", "I spent an hour choosing that corner.", "speak"]]],
+   ["Narrator", "You talk about {plan} until the sun catches his cheek.", null],
+   ["Narrator", "A passing cyclist stops to ask where he bought the body glitter.", null],
+   ["Totally Not Edward", "“I’ve spent a century making sure nobody saw me like this. You’re awfully quiet.”", [["I was trying to remember every detail.", "Then let me stay a little longer.", "speak"], ["I’m waiting for my eyes to adjust.", "I did warn you.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #3 · {place}\nThe sky is turning pink. He’s buttoned his coat all the way up to his chin.", null],
+   ["Narrator", "He finally plays the storm. It lasts nine seconds.", null],
+   ["Totally Not Edward", "“I should warn you. I look a little different in daylight.”", [["Can I sit beside you?", "Please. I’m much braver when you’re close.", "speak"], ["Is this why you picked the darkest corner?", "I spent an hour choosing that corner.", "speak"]]],
+   ["Narrator", "You talk about {plan} until the sun catches his cheek.", null],
+   ["Narrator", "A passing cyclist stops to ask where he bought the body glitter.", null],
+   ["Totally Not Edward", "“I’ve spent a century making sure nobody saw me like this. You’re awfully quiet.”", [["I was trying to remember every detail.", "Then let me stay a little longer.", "speak"], ["I’m waiting for my eyes to adjust.", "I did warn you.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  const v2=[
+   ["Narrator", "Date #3 · {place}\nThe sky is turning pink. He’s buttoned his coat all the way up to his chin.", null],
+   ["Narrator", "He hums the last bars of the long version under his breath.", null],
+   ["Totally Not Edward", "“I should warn you. I look a little different in daylight.”", [["Can I sit beside you?", "Please. I’m much braver when you’re close.", "speak"], ["Is this why you picked the darkest corner?", "I spent an hour choosing that corner.", "speak"]]],
+   ["Narrator", "You talk about {plan} until the sun catches his cheek.", null],
+   ["Narrator", "For a few seconds, tiny points of light dance across your palms.", null],
+   ["Totally Not Edward", "“I’ve spent a century making sure nobody saw me like this. You’re awfully quiet.”", [["I was trying to remember every detail.", "Then let me stay a little longer.", "speak"], ["I’m waiting for my eyes to adjust.", "I did warn you.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  const v3=[
+   ["Narrator", "Date #3 · {place}\nThe sky is turning pink. He’s buttoned his coat all the way up to his chin.", null],
+   ["Narrator", "He finally plays the storm. It lasts nine seconds.", null],
+   ["Totally Not Edward", "“I should warn you. I look a little different in daylight.”", [["Can I sit beside you?", "Please. I’m much braver when you’re close.", "speak"], ["Is this why you picked the darkest corner?", "I spent an hour choosing that corner.", "speak"]]],
+   ["Narrator", "You talk about {plan} until the sun catches his cheek.", null],
+   ["Narrator", "For a few seconds, tiny points of light dance across your palms.", null],
+   ["Totally Not Edward", "“I’ve spent a century making sure nobody saw me like this. You’re awfully quiet.”", [["I was trying to remember every detail.", "Then let me stay a little longer.", "speak"], ["I’m waiting for my eyes to adjust.", "I did warn you.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  return [v0,v1,v2,v3];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #4 · {place}\nHe stands as you approach, nearly upsetting the table.", null],
+   ["Totally Not Edward", "“Hi, {player}. I had a speech prepared. I’ve decided to spare you.”", null],
+   ["Totally Not Edward", "“I nearly wrote you another song. Would you prefer a quiet evening?”", [["Play me the first few bars.", "Just a few. Stop me if I reach the second movement.", "speak"], ["I’d prefer some earplugs.", "I’ll close the lid.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A page of the speech slips out of his pocket. It’s numbered twelve.", null],
+   ["Totally Not Edward", "“What do you think I’m afraid of?”", [["Getting your heart broken.", "And here I thought you couldn’t read minds.", "speak"], ["A mildly overcast day?", "I deserved that.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #4 · {place}\nHe stands as you approach, nearly upsetting the table.", null],
+   ["Totally Not Edward", "“Hi, {player}. I had a speech prepared. I’ve decided to spare you.”", null],
+   ["Totally Not Edward", "“I nearly wrote you another song. Would you prefer a quiet evening?”", [["Play me the first few bars.", "Just a few. Stop me if I reach the second movement.", "speak"], ["I’d prefer some earplugs.", "I’ll close the lid.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Totally Not Edward", "“What do you think I’m afraid of?”", [["Getting your heart broken.", "And here I thought you couldn’t read minds.", "speak"], ["A mildly overcast day?", "I deserved that.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Date #5 · {place}\nHe stands as you approach, nearly upsetting the table.", null],
+   ["Totally Not Edward", "“Hi, {player}. I had a speech prepared. I’ve decided to spare you.”", null],
+   ["Totally Not Edward", "“I kept the first note you ever sent me. Is that strange?”", [["What did it say?", "“Running five minutes late.” I was so relieved.", "speak"], ["A little. It was a text.", "I had it printed.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Narrator", "A page of the speech slips out of his pocket. It’s numbered twelve.", null],
+   ["Totally Not Edward", "“What do you think I’m afraid of?”", [["Getting your heart broken.", "And here I thought you couldn’t read minds.", "speak"], ["A mildly overcast day?", "I deserved that.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  const v1=[
+   ["Narrator", "Date #5 · {place}\nHe stands as you approach, nearly upsetting the table.", null],
+   ["Totally Not Edward", "“Hi, {player}. I had a speech prepared. I’ve decided to spare you.”", null],
+   ["Totally Not Edward", "“I kept the first note you ever sent me. Is that strange?”", [["What did it say?", "“Running five minutes late.” I was so relieved.", "speak"], ["A little. It was a text.", "I had it printed.", "speak"]]],
+   ["Narrator", "Over {meal}, you talk about trying {plan} together.", null],
+   ["Totally Not Edward", "“What do you think I’m afraid of?”", [["Getting your heart broken.", "And here I thought you couldn’t read minds.", "speak"], ["A mildly overcast day?", "I deserved that.", "speak"]]],
+   ["Narrator", "{date} reaches across the table. A small velvet box slides into view.", null],
+   ["Totally Not Edward", "“I used to dread the thought of forever. Now I’m afraid it won’t be long enough. {player}, will you marry me?”", [["Yes, I’ll marry you!", "I do. And yes, I’m crying. Apparently I can still do that.", "marry"], ["No, I’m not ready.", "Of course. I can wait. I’d still like to see you tomorrow.", "decline"]]]
+  ];
+  return [v0,v0,v1,v1];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #1 · {place}\nYour spouse hands you a letter sealed in black wax. It’s the grocery list.", null],
+   ["Totally Not Edward", "“You wrote “the usual.” Do you realize how long I’ve wanted to have a usual with someone?”", [["You’re getting emotional about coffee.", "About buying it for you every week, yes.", "speak"], ["It’s a shopping list. Get a grip.", "Forgive me. We also need soap.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Totally Not Edward", "“Would you dance with me in the kitchen tonight?”", [["Only if you let me lead.", "I’ll try. A century of lessons dies hard.", "speak"], ["I’m tired of the theatrics.", "Then I’ll just do the dishes.", "speak"]]],
+   ["Totally Not Edward", "“Shall we go home before dawn?”", [["Play me something first.", "The last note fades just as the sun comes up.", "yes"], ["Walk me home slowly.", "He offers you his arm. You take the long way.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "Married date #2 · {place}\nHe’s brought the sheet music from your wedding. The corners are worn soft.", null],
+   ["Totally Not Edward", "“I’ve forgotten the last few notes. Could you hum them for me?”", [["You remember. You just want me to sing.", "Guilty. I love your voice.", "speak"], ["I’m sick of that song.", "I’ll put it away.", "speak"]]],
+   ["Narrator", "You share the last bite of {meal}.", null],
+   ["Totally Not Edward", "“Have you ever wondered what we’ll be like in fifty years?”", [["Still dancing in our kitchen.", "I’ll be counting the days.", "speak"], ["I hope I’m somewhere else.", "I hadn’t imagined that part.", "speak"]]],
+   ["Totally Not Edward", "I caught myself turning our wedding song into a lullaby. Would you like to have children with me?", [["Yes", "The family montage plays."], ["No", "The montage of your life together plays."]]],
+   ["Totally Not Edward", "“Shall we go home before dawn?”", [["Play me something first.", "The last note fades just as the sun comes up.", "yes"], ["Walk me home slowly.", "He offers you his arm. You take the long way.", "yes"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+data["Chloe"]=[
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Chloe looks up from her laptop and does a double take.", null],
+   ["Chloe", "“Oh my god, you actually unlocked me?”", null],
+   ["Chloe", "“You married and divorced EVERYONE?”", null],
+   ["Chloe", "“Be honest with me. How long have you been playing this?”", [["I really like your game.", "Aw, thank you! That’s such a nice way to dodge the question.", "speak"], ["I wanted to see if I could marry you.", "Oh, absolutely not. I have a boyfriend. You’re getting the credits and that’s it.", "speak"]]],
+   ["Narrator", "Chloe spins her laptop around. There’s a blank line under PLAYTESTERS.", null],
+   ["Chloe", "“Wanna stay for the credits?”", [["Only if I get a playtester credit.", "Chloe types your name into the credits. You’re listed under ‘Emotional QA.’", "yes"], ["I’m going home before you add a sequel.", "Chloe waves goodbye. Behind her, a new project is already compiling.", "no"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Chloe slides her laptop over so you can see the screen.", null],
+   ["Chloe", "“Hey, {player}! Remember the truck? Somebody asked if I’d let them marry the trailer separately.”", null],
+   ["Chloe", "“Be honest. Would you play a sequel?”", [["Only if I can keep my divorce lawyer.", "Okay, Duck & Weave are officially on retainer.", "speak"], ["I think I’ve suffered enough.", "Fair. You did put in the hours.", "speak"]]],
+   ["Narrator", "Chloe orders {food} and opens a blank page in her notes.", null],
+   ["Chloe", "“You put down {hobby}. How do we make that a minigame?”", [["Give it a final boss.", "That’s exactly how I got into this mess with the divorce thing.", "speak"], ["Please let me do one thing in peace.", "Okay, okay. Cozy mode.", "speak"]]],
+   ["Chloe", "“I’m still taken, by the way. Wanna hang out for the credits?”", [["Only if I get a playtester credit.", "Chloe types your name into the credits. You’re listed under ‘Emotional QA.’", "yes"], ["I’m going home before you add a sequel.", "Chloe waves goodbye. Behind her, a new project is already compiling.", "no"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+ (()=>{
+  const v0=[
+   ["Narrator", "At {place}, Chloe slides her laptop over so you can see the screen.", null],
+   ["Chloe", "“I found my first version of this game. You clicked one button and got a terrible date. That was the whole thing.”", null],
+   ["Chloe", "“Which part would you have added first?”", [["I need to know if the date likes me.", "Same. That little heart meter took forever.", "speak"], ["A refund button.", "You played for free, dude.", "speak"]]],
+   ["Narrator", "Chloe orders {food} and opens a blank page in her notes.", null],
+   ["Chloe", "“You put down {hobby}. How do we make that a minigame?”", [["Give it a final boss.", "That’s exactly how I got into this mess with the divorce thing.", "speak"], ["Please let me do one thing in peace.", "Okay, okay. Cozy mode.", "speak"]]],
+   ["Chloe", "“I’m still taken, by the way. Wanna hang out for the credits?”", [["Only if I get a playtester credit.", "Chloe types your name into the credits. You’re listed under ‘Emotional QA.’", "yes"], ["I’m going home before you add a sequel.", "Chloe waves goodbye. Behind her, a new project is already compiling.", "no"]]]
+  ];
+  return [v0,v0,v0,v0];})(),
+];
+const comparisons=[
+ 'There’s a look of absolute determination here. You’ve only seen it once before, on a rat dragging an entire slice of pizza down the subway stairs.',
+ 'Something about this date reminds you of a gas station boner pill. You’re curious, but you’d really like to read the warnings first.',
+ 'You know exactly who this reminds you of. A girl with blue hair and pronouns who once beat you at Mario Kart and made you walk home.',
+ 'You recognize that thoughtful squint. You saw it on a guy who says The Godfather “insists upon itself.”',
+ 'A sliver of sunlight hits the table. Your date recoils like a Discord mod who hasn’t seen natural sunlight since 2019.',
+ 'That little smirk reminds you of an evil twink on poppers who once convinced you to get bangs.',
+ 'That pose takes you straight back to high school. Specifically, to a theater kid who still wears skinny jeans like it’s still 2015.',
+ 'You get the same feeling you had the first time you stumbled onto a DeviantArt furry inflation art page. You have questions, and you’re afraid to scroll down.',
+ 'You tuck your feet under your chair. The last person who looked that excited about your sandals was a guy with a foot fetish.',
+ 'Between the lighting and the music, the place feels like a Canadian strip club. You half expect someone to ask if you have change for a twenty.'
+];
+const exchanges=[
+ ['I got you a singular tiny spoon.', 'Finally. Something for my single pea.', 'I’ll get you a tiny fork next time.', 'Where’s the rest of it?', 'That’s the whole spoon.'],
+ ['I brought you a Family Guy DVD box set.', 'You remembered I still have a DVD player?', 'I was trying to find a way to ask if we could watch something together.', 'Did you get this at a yard sale?', 'I had to buy the entire box marked “Divorce.”'],
+ ['I got you a key to a storage unit in Ohio.', 'Road trip?', 'Pack light. We might be coming home with a sectional.', 'What’s in it?', 'That’s what I was hoping you’d help me find out.'],
+ ['I got you a Baja Blast.', 'You even remembered light ice.', 'More room for the good stuff.', 'Is that my name on the cup?', 'Third try. The first two are mine.'],
+ ['I made you a grilled cheese.', 'You cut it into triangles!', 'Of course. You get two first bites that way.', 'Did you sit on it?', 'I prefer the term “pressed.”'],
+ ['I got you a fursuit with huge boobs.', 'How did you get my measurements?', 'I guessed. Generously.', 'Where am I supposed to wear this?', 'I was thinking about a convention. Definitely somewhere with air conditioning.'],
+ ['I found you a Sonichu medallion.', 'Help me put it on?', 'Hold still. The clasp is a bent paper clip.', 'I’m worried this is cursed.', 'The seller did say all sales were final.'],
+ ['I got you a leash and collar.', 'You’re going to have to explain this one.', 'I saw you looking at the puppies in the window. I may have skipped a step.', 'You kept the receipt, right?', 'Yep. I was less sure about this one on the way over.'],
+ ['I got you the official Dwayne “The Rock” Johnson butt plug.', 'What makes it official?', 'There’s a hologram. Tilt the box and he raises an eyebrow.', 'I think I’ll leave that sealed.', 'Good call. Might be worth something someday.'],
+ ['I got you a 500-pound gorilla.', 'Did you book a table for three?', 'Four. He likes to put his coat on the spare chair.', 'Please tell me you mean a sponsorship.', 'Yes. That’s his picture on the adoption certificate.'],
+ ['I brought you up dog.', 'What’s up dog?', 'Not much. How about you?', 'Nice try.', 'I practiced that the whole way here.'],
+ ['I brought you a bottle of pee.', 'Was that supposed to be a joke?', 'It was supposed to be the other bottle. Please put it down.', 'I’m going to wash my hands.', 'I’ll come with you. I’ve been carrying it all day.']
+];
+const beats={
+ 'The Angel':['It’s hard to imagine a divine being looking quite so {look}.','A small opening appears in the clouds. The Angel glances up, then back at you.','I’m still learning what people bring on a second date.'],
+ 'Mr. Booger':['He looks {look} for someone who just checked whether you were waving at the person behind him.','Booger flips the photo strip over. On the back he’s written REMEMBER THE GIFT.','Oh! Before I forget again.'],
+ 'Camille':['Even up close, he looks {look}.','Camille brushes a few pastry crumbs off his cuff.','One more thing, mon cœur.'],
+ 'Horse':['The word that comes to mind is “{look}.” You decide to keep that one to yourself.','Horse gently nudges a gift tag with his nose.','That one’s yours. Is the bow edible?'],
+ 'Murray the Moth':['Under that light, Murray looks {look}.','Murray checks the pocket under his wing.','Okay, I’ve been working up the nerve to give you this.'],
+ 'Truck':['For an eighteen-wheeler, Truck looks {look}.','Truck turns down the radio.','See the tag with your name on it?'],
+ 'Wheezy':['She looks {look}. One ear is inside out.','A gift tag sticks out from under Wheezy’s paw.','Found it! And before you ask, I only licked it once.'],
+ 'Totally Not Edward':['He looks {look}, even by vampire standards.','He takes a deep breath. You’re fairly sure he doesn’t need to.','I’ve spent three nights wondering how to give you this.'],
+ 'Chloe':['For someone who wrote this encounter, she looks {look}.','Chloe minimizes a spreadsheet called “Gift ideas, FINAL final.”','I rolled the gift table for real this time.']
+};
+
+function enrichScene(rows,i,name){
+ const compIndex=original.comparison.indexOf(rolled.comparison);
+ const giftIndex=original.gift.indexOf(rolled.gift);
+function enrich(rows,i,name){
+ const [look,gesture,lead]=beats[name];
+ if(i===0)rows.splice(1,0,['Narrator',look.replace('{look}',rolled.look)+' '+(comparisons[compIndex]??('You’re reminded of '+rolled.comparison+'.'))]);
+ if(i===1){
+   let [line,a,x,b,y]=exchanges[giftIndex]??['I got you '+rolled.gift+'.','You thought of me?','Of course I did.','Where did you find that?','I had to look everywhere.'];
+   if(['Truck','Horse','Wheezy'].includes(name)){
+    if(giftIndex===2){a='What’s in there?';x='According to the list, a sectional and half a drum kit.';b='How did you get a storage unit in Ohio?';y='I thought I was bidding on a very small suitcase.'}
+    if(giftIndex===9){line='I sponsored a 500-pound gorilla in your name.';a='Is that his photo?';x='Yeah. That’s his good side.';b='What’s his name?';y='Greg. He’s very particular about his fruit.'}
+    if(giftIndex===11){b='Can we leave that sealed?';y='Please. I’m already regretting this.'}
+    if(giftIndex===7){y="Yep. It’s under the tag.";x='I thought the little heart on the tag was cute.'}
+    if(giftIndex===10)y='I really thought I had you.';
+   }
+   const p=rows.findIndex(row=>row[2])+1;
+   rows.splice(p,0,['Narrator',gesture],[name,'“'+lead+' '+line+'”',[[a,x,'speak'],[b,y,'speak']]]);
+ }
+ return rows;
+}
+
+
+ return enrich(rows,i,name);
+}
+const has=name=>Object.hasOwn(data,name);
+for(const [name,dates] of Object.entries(data)){
+ if(name==='Chloe')continue;
+ familyLines[name]=dates[6][0].find(row=>row[2]?.[0]?.length===2)[1];
+ milestones[name][2]=dates[2][0].at(-1)[2].find(o=>o[2]==='marry')[1];
+}
+Object.assign(snubs,{
+ Horse:['You’re getting hay all over me.','I was trying to share.'],
+ 'Mr. Booger':['Did I ask for your life story?','I guess I got carried away.'],
+ Truck:['I’d rather eat alone.','I can take a hint.']
+});
+Object.assign(walkouts,{
+ Horse:'I’m done. I’d rather be out in the pasture.',
+ 'Mr. Booger':'You know what? I’ve got better company in the Trader Joe’s parking lot.',
+ Truck:'That’s it. Dinner’s over. I’m turning off the radio.',
+ Wheezy:'Grrr. Bad human. Date over. I’m going to sleep.'
+});
+function build(c,round,picnic,activity,disaster){
+ const name=c.name,r=record(c),n=marriedDates(r);
+ const i=c.creatorOnly?(round===1?0:1+(round-2)%2):r.married?5+n%2:round<=3?round-1:3+(round-4)%2;
+ const variants=data[name][i];
+ const variant=c.creatorOnly?0:(disaster?0:2)+(i===2&&r.memory===1?1:0);
+ const rows=variants[variant].slice();
+ if(i===0&&!c.creatorOnly){
+   const favoriteIndex=['Truck','Horse'].includes(name)?2:0;
+   const source=variants[picnic?favoriteIndex:2-favoriteIndex];
+   const meal=rows.findIndex(row=>row[1].includes('{meal}'));
+   if(meal>=0) rows[meal+1]=source[source.findIndex(row=>row[1].includes('{meal}'))+1];
+ }
+ enrichScene(rows,i,name);
+ if(name==='Mr. Booger'&&r.married){
+   const wedding=r.weddingDate??3;
+   if((n===0&&wedding===3)||(n===1&&wedding<5)){
+     const topic=n===0?['Ask about Florida','After I flunked out, I couldn’t afford the bus home to Idaho. I got by on petty crime for a while. I was 23 when they arrested me in Mayo County for robbing a gas station. Dad stayed on the phone with me for as long as they’d let him.','speak']:
+       ['Ask about his old record','Back in the 2000s I thought I was gonna be a country star. Sold six CDs. Then Mom asked me to sign all six. They put my height down as ten inches on the back. I’m ten and a half. Fixed every copy myself.','speak'];
+     rows.splice(1,0,[name,'“Find something interesting in the album, sweetheart?”',[topic,['Just looking at our wedding pictures.','That one’s my favorite, too.','speak']]]);
+   }
+ }
+ chemistry=c.creatorOnly?55:r.married?50:50+(disaster?-10:10)+
+   (round===2||round===3?((round===2?picnic:activity)?15:-15):(picnic?10:-10)+(activity?10:-10));
+ const scene=[];
+ for(const [speaker,line,opts] of rows){
+   if(opts?.[0]?.length===2){
+     if(typeof r.kids!=='boolean')scene.push(['Narrator','',null,false,'family']);
+     continue;
+   }
+   const choices=opts?.map(([label,answer,kind])=>[label,answer,kind==='speak'?10:0,kind==='speak'?undefined:kind]);
+   const text=line.replaceAll('\\n','\n').replace(/^Married date #\d+/, 'Married date #'+(n+1)).replace(/^Date #\d+/,'Date #'+round);
+   scene.push([speaker,text,choices,speaker===name]);
+ }
+ scene.push(['Date results','']);
+ return scene;
+}
+return {has,build,seated:c=>c.name==="Truck"||c.name==="Wheezy"};
+})();
