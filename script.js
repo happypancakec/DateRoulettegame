@@ -616,39 +616,43 @@ function showBackground(place) {
   }
   tryNext();
 }
-// Chloe1 is the resting pose. Only Chloe's own dialogue animates.
-let chloeRest="", chloeTalk="", chloeClock=0, chloeLoader=null;
-function stopChloe(){
-  clearInterval(chloeClock);
-  chloeClock=0;
-  if(chloeRest && portrait.src!==chloeRest)portrait.src=chloeRest;
+// Swap portraits only during the character’s own dialogue.
+const boogerPortrait = "mr.booger 2.png";
+function hasTalkingFrames(c){return c.creatorOnly || c.file===boogerPortrait}
+let frameRest="", frameTalk="", frameClock=0, frameLoader=null;
+function stopPortraitFrames(){
+  clearInterval(frameClock);
+  frameClock=0;
+  if(frameRest && portrait.src!==frameRest)portrait.src=frameRest;
 }
-function clearChloe(){
-  stopChloe();
-  chloeRest=chloeTalk="";
-  chloeLoader=null;
+function clearPortraitFrames(){
+  stopPortraitFrames();
+  frameRest=frameTalk="";
+  frameLoader=null;
 }
-function prepareChloe(){
+function preparePortraitFrames(c){
   portrait.onload=portrait.onerror=null;
-  chloeRest=portrait.src;
-  if(!chloeRest.endsWith("/Chloe1.png"))return;
+  frameRest=portrait.src;
+  const booger=c.file===boogerPortrait;
+  if(!booger && !frameRest.endsWith("/Chloe1.png"))return;
   const img=new Image();
-  chloeLoader=img;
-  img.onload=()=>{if(chloeLoader===img)chloeTalk=img.src};
-  img.src=new URL("Chloe2.png",chloeRest).href;
+  frameLoader=img;
+  img.onload=()=>{if(frameLoader===img)frameTalk=img.src};
+  img.src=new URL(booger?"Mr.Booger 4.png":"Chloe2.png",frameRest).href;
 }
-function speakChloe(line){
+function speakPortraitFrames(line,timed=false){
+  stopPortraitFrames();
   if(lessMotion())return;
   let elapsed=0;
   const duration=Math.max(900,Math.min(4700,line.length*32));
-  chloeClock=setInterval(()=>{
+  frameClock=setInterval(()=>{
     if(pausedGame || switching)return;
     elapsed+=150;
-    if(lessMotion() || (prefs.speed==="Instant" ? elapsed>=duration : !finishLine)){
-      stopChloe();
+    if(lessMotion() || (timed || prefs.speed==="Instant" ? elapsed>=duration : !finishLine)){
+      stopPortraitFrames();
       return;
     }
-    if(chloeTalk)portrait.src=portrait.src===chloeRest?chloeTalk:chloeRest;
+    if(frameTalk)portrait.src=portrait.src===frameRest?frameTalk:frameRest;
   },150);
 }
 // Version the requested URL, keeping save keys and audio mappings unchanged.
@@ -657,7 +661,7 @@ function portraitFile(name) {
   return encodeURIComponent(name)+version;
 }
 function showPortrait(person, stoodUp) {
-  clearChloe();
+  clearPortraitFrames();
   portrait.classList.toggle("pugPortrait",person.file==="wheezy.png");
   if (entrance) entrance.cancel();
   entrance = null;
@@ -691,7 +695,7 @@ function showPortrait(person, stoodUp) {
     portrait.style.transformOrigin = "center top";
     // Tune these numbers to change the framing for individual cutouts.
     const zoom = [1.57,1.17,1.49,1.15,1.34,1.32,1.13,1,tall ? 2.55 : 1.4,1.18];
-    if(person.creatorOnly)prepareChloe();
+    if(hasTalkingFrames(person))preparePortraitFrames(person);
     portrait.style.transform = "scale(" + zoom[cast.indexOf(person)] + ")";
     portrait.hidden = false;
     portraitReady();
@@ -1339,7 +1343,7 @@ const milestones = {
 };
 let round = 1, credited = false, noShow = false, wedding = false;
 function resetExtras() {
-  clearChloe();
+  clearPortraitFrames();
   hushCrickets();
   familyAnswer=undefined;
   familyAsked=false;
@@ -1421,6 +1425,10 @@ function leaveWedding() {
   selfFrame.hidden = ribbon.hidden = true;
   selfImage.removeAttribute("src");
 }
+function speakWeddingLine(){
+  speak(person);
+  if(person.file===boogerPortrait)speakPortraitFrames(milestones[person.name][2],true);
+}
 function weddingScene() {
   wedding = true;
   entrance?.cancel();
@@ -1441,7 +1449,7 @@ function weddingScene() {
   progress.textContent = "💍 Just married!";
   writeLine("🏆 Achievement unlocked · Happily Ever After\n{player} & {date}\n\n“" + milestones[person.name][2] + "”\n\n" + dateTotal().label + "\nYou’ll talk about your future on your second married date. ",true);
   resultActions();
-  if (!switching) speak(person);
+  if (!switching) speakWeddingLine();
   textBox.focus({preventScroll:true});
 }
 function marry() {
@@ -3217,7 +3225,7 @@ function writeLine(line, last) {
   let i = 0, timer;
   cancelTyping=()=>{clearTimeout(timer);finishLine=queuedLine=cancelTyping=null};
   function reveal() {
-    stopChloe();
+    stopPortraitFrames();
     clearTimeout(timer);
     while (i < letters.length) letters[i++].style.visibility = "visible";
     button.textContent = last ? "Spin again!" : "Next ♥";
@@ -3251,7 +3259,7 @@ function writeLine(line, last) {
 }
 textBox.onclick = () => { if (!switching && finishLine) finishLine(); };
 function showPage() {
-  stopChloe();
+  stopPortraitFrames();
   if(!noShow && page===story.length-1 && !game.classList.contains('dateOver'))return walkOff();
   if(story[page][4]==="family" && !familyAsked){
     familyAsked=true;
@@ -3283,7 +3291,7 @@ function showPage() {
       "\n♡ " + r.dates + "/" + datesToMarry + " dates toward marriage";
   }
   writeLine(display, last);
-  if(person.creatorOnly && spoken && !last)speakChloe(display);
+  if(spoken && !last && hasTalkingFrames(person))speakPortraitFrames(display);
   button.onclick = () => {
     if (switching) return;
     if (finishLine) return finishLine();
@@ -3343,7 +3351,7 @@ async function transition(openScreen, meeting=false) {
       enterStage();
       if(noShow)playCrickets();
     }
-    if (ceremony) speak(person);
+    if (ceremony) speakWeddingLine();
     if (queuedLine) { queuedLine(); queuedLine = null; }
   }
 }
@@ -3435,7 +3443,7 @@ function askFamily(c,during=false) {
   later.type='button';later.style.cssText='background:none;color:#80133e;font:15px system-ui;border:0;text-decoration:underline;box-shadow:none;cursor:pointer';
   later.onclick=()=>q.close();
   q.onclose=()=>{
-    stopVoice();q.remove();
+    stopPortraitFrames();stopVoice();q.remove();
     if(during && c===person && story[page]?.[4]==="family"){
       const response=familyAnswer===true?"You squeeze hands and start trading baby names.":
         familyAnswer===false?"You lean into each other, dreaming up adventures for two.":
@@ -3445,6 +3453,7 @@ function askFamily(c,during=false) {
     }
   };
   scenePause(q);document.body.append(q);q.showModal();speak(c);
+  if(c.file===boogerPortrait && c===person)speakPortraitFrames(familyLines[c.name],true);
 }
 function launchEnding(c,kids) {
   const savedTrack=track;
