@@ -509,10 +509,6 @@ function enterStage() {
   readyToEnter = false;
   actor.style.visibility = "visible";
   if (page !== 0 || !actor.animate || lessMotion()) return;
-  if(tableDialogue.seated(person)){
-    entrance=actor.animate([{opacity:0},{opacity:1}],{duration:420});
-    return;
-  }
   const truck = person.file === "truck.png";
   const frames = [];
   for (let i = 0; i <= 8; i++) {
@@ -1331,7 +1327,7 @@ renderBook();
 
 // Second date, later dates, and wedding vows for each partner.
 const milestones = {
- "Alpha Brad":["Bro, I made the pancakes. One looks like a heart. The other nine look like Ohio.","I told the boys I’m busy. They asked if I was injured. I said, emotionally, I’m in the best shape of my life.","I hereby retire my jersey. We’re a doubles team now, babe."],
+ "Alpha Brad":["Bro, I made the pancakes. One looks like a heart. The other nine look like Ohio.","I told the boys I’m busy. They asked if I was injured. I said, emotionally, I’m in the best shape of my life.","Holy shit, babe. We’re married! Can I howl now? I’ve been holding it in the whole ceremony."],
  "The Angel":["I reserved us a cloud. I checked. No chance of choir.","I used to know what would happen next. With you I like to be surprised.","For the first time in eternity, forever sounds a little short."],
  "Camille":["I brought ze croissants. I also brought a spare chair, in case you want to critique my seating again.","You’ve ruined me, mon cœur. I’m writing happy poetry. My publisher is furious.","Oui, mon amour. Five stars. I have no notes."],
  "Horse":["I brought my sketchbook. You’re on page one. Don’t turn to page two until I explain the hat.","I let you draw my good side last time. Today I’m trusting you with the other one.","I do. And yes, the rings really are tiny horseshoes."],
@@ -1917,7 +1913,7 @@ function paintAffection(delta=0){
 }
 const walkouts={
  "Chloe":"ew, you're kinda cringe, I'm outta here bye",
- "Alpha Brad":"Bro. I skipped leg day for THIS? I’m out. Trevor, start the car!",
+ "Alpha Brad":"Alright, dude. You’ve been disrespecting me this whole date. I’m not gonna sit here and take that. I’m out.",
  "The Angel":"BE NOT AFRAID. Be somewhere else. I’m leaving.",
  "Camille":"Zis is where I say adieu. I am taking ze bread basket.",
  "Horse":"I’m writing you out of the book. The chair gets your lines. Goodbye.",
@@ -1954,7 +1950,7 @@ function endByChoice(){
 leaveButton.onclick=endByChoice;
 
 function offerReplies(options) {
-  if(!options[0][3] && !options.some(a=>a[2]<0)){
+  if(person.name!=="Alpha Brad" && !options[0][3] && !options.some(a=>a[2]<0)){
     const rude=affection<50 ? ["I stopped listening a while ago.", "I noticed."] : snubs[person.name];
     options=[...options,[...rude,-10]];
   }
@@ -1993,7 +1989,8 @@ function offerReplies(options) {
       const response = decision && !(decision==="decline" && tableDialogue.has(person.name)) ? ["Narrator",reaction] : [person.name,"“"+reaction+"”",null,true];
       if (decision) {
         const score=dateTotal();
-        const status=decision==="decline"?"You chose to take things slowly." :
+        if(decision==="later")story.splice(page+1,story.length-page-2);
+        const status=decision==="decline"||decision==="later"?"You chose to take things slowly." :
           record(person).married ? (score.total>=70?"Still got that spark!":"A quiet night together.") :
           decision==="no"?"You called it a night." :
           score.total>=70?"Sparks flew!":score.total>=45?"There’s a little chemistry.":"Well, that was awkward.";
@@ -2934,7 +2931,6 @@ function startMatch(chosen,keepPlace) {
     const quiet=lists.place.filter(p=>["a bar","a fancy restaurant","a flower garden","the pits of hell"].includes(p));
     if(quiet.length&&!quiet.includes(rolled.place))rolled.place=quiet[Math.floor(Math.random()*quiet.length)];
   }
-  actor.style.animation=tableDialogue.seated(person)?"none":"";
   rolled.date = person.name;
   round = record(person).dates + 1;
   form.hidden = true;
@@ -3179,7 +3175,7 @@ async function walkOff(){
         const lean=truck?0:Math.sin(i*Math.PI/2)*2;
         return {transform:'translate('+i*11+'vw,'+lift+'px) rotate('+lean+'deg)'};
       });
-      await actor.animate(tableDialogue.seated(person)?[{opacity:1},{opacity:0}]:steps,{duration:tableDialogue.seated(person)?460:1150,easing:'ease-in'}).finished.catch(()=>{});
+      await actor.animate(steps,{duration:truck?860:1150,easing:'ease-in'}).finished.catch(()=>{});
       actor.style.visibility='hidden';
       shade.style.opacity=1;
       await shade.animate([{opacity:0},{opacity:1}],300).finished.catch(()=>{});
@@ -3401,7 +3397,7 @@ const familyLines = {
   "Truck":"I measured the passenger seat three times. A car seat would fit. Do you want to have kids with me?",
   "Wheezy":"I’d share my blanket with a tiny human. Half my blanket. Okay, a corner. Do you want kids?",
   "Horse":"I’ve drawn us on the last page of my book. There’s room for one more. Do you want to have kids?",
-  "Alpha Brad":"Bro, I saw these tiny little sneakers and nearly cried in the sporting goods aisle. Do you want kids?",
+  "Alpha Brad":"It got me thinking about our little pack. Would you ever wanna have kids together?",
   "The Angel":"I’ve seen both futures. We’re happy in both. Would you like to have children?",
   "Camille":"Mon amour, I caught myself writing a lullaby zis morning. Would you like to have children?",
   "Murray the Moth":"You know that little nightlight we bought? I keep picturing it in a nursery. Do you want kids?",
@@ -3448,7 +3444,9 @@ function askFamily(c,during=false) {
       const response=familyAnswer===true?"You squeeze hands and start trading baby names.":
         familyAnswer===false?"You lean into each other, dreaming up adventures for two.":
         "You agree to talk about it another night.";
-      story[page]=["Narrator",response];
+      story[page]=c.name==="Alpha Brad" && typeof familyAnswer==="boolean"
+        ? [c.name,familyAnswer?"“AWOOOO! Sorry, babe. Inside howl. I’m just really excited.”":"“That’s cool, babe. A pack of two sounds pretty damn good to me.”",null,true]
+        : ["Narrator",response];
       showPage();
     }
   };
@@ -6473,7 +6471,7 @@ function enrich(rows,i,name){
 
  return enrich(rows,i,name);
 }
-const has=name=>Object.hasOwn(data,name);
+const has=name=>name==="Alpha Brad"||Object.hasOwn(data,name);
 for(const [name,dates] of Object.entries(data)){
  if(name==='Chloe')continue;
  familyLines[name]=dates[6][0].find(row=>row[2]?.[0]?.length===2)[1];
@@ -6490,7 +6488,140 @@ Object.assign(walkouts,{
  Truck:'That’s it. Dinner’s over. I’m turning off the radio.',
  Wheezy:'Grrr. Bad human. Date over. I’m going to sleep.'
 });
+// Alpha Brad — dialogue, choices and dates after a declined proposal.
+function bradStory(round,picnic,disaster){
+  const r=record(person), n=marriedDates(r);
+  const say=(text,choices)=>[person.name,"“"+text+"”",choices,true];
+  const note=text=>["Narrator",text];
+  const last=["Date results",""];
+  const more=(question,yes,happy,no,bye)=>say(question,[[yes,happy,0,"yes"],[no,bye,0,"no"]]);
+  const heading=note((r.married?"Married date #"+(n+1):"Date #"+round)+" · {place}");
+  chemistry=50;
+  if(r.married){
+    const home=say("Ready to head home, babe?",[
+      ["Yeah. Let’s take the long way.","Brad takes your hand on the way home.",0,"yes"],
+      ["Five more minutes?","Brad scoots his chair closer to yours.",0,"yes"]]);
+    if(n===0)return [
+      heading,note("You and your husband meet at {place} for a date night."),say("What’s up, gorgeous?"),
+      say("Dude, it’s still so crazy that we’re married."),
+      say("I called you my spouse at the gym today. Dude, my tail was going so hard I had to step away from the dumbbell rack."),
+      note("Brad admires his wedding ring."),
+      say("I’ve been taking this thing off whenever I lift because I’m scared I’m gonna scratch it.",[
+        ["That’s actually really sweet.","Of course, babe. It’s the most important thing I own.",10],
+        ["You could get a silicone ring for the gym.","Holy shit. That’s actually genius.",10],
+        ["I’m surprised you haven’t lost it.","Okay, losing my AirPods four times doesn’t mean I’m gonna lose my wedding ring.",-10]]),
+      say("Seriously, though. How was your day?",[
+        ["Better now that I’m here.","Same. Been looking forward to this since breakfast.",10],
+        ["I’d rather just eat.","Oh. Okay. I’ll give you some space.",-10]]),home,last];
+    if(typeof r.kids!=="boolean")return [
+      heading,say("Babe, Trevor and his wife just had their first pup."),
+      say("They let me hold him yesterday. Dude, his entire hand fit around my pinky.",[
+        ["I bet you were a natural.","I made Trevor sit right next to me for the first ten minutes.",10],
+        ["Did you get a picture?","Like forty. Look at this one. His ears are still floppy and he’s already flexing.",10],
+        ["Please don’t make me look at baby pictures.","I was only gonna show you one.",-10]]),
+      say("I’m not gonna lie, I got a little emotional."),
+      note("Brad smiles at you from across the table."),
+      ["Narrator","",null,false,"family"],home,last];
+    return [heading,say("Babe, guess what I found in my old gym bag."),
+      note("Brad slides a college football photo across the table. The frosted tips are even blonder than you imagined."),
+      say("Be honest. Should I bring ’em back?",[
+        ["Only if I get to do them.","Deal. I’ll pick up the bleach.",10],
+        ["I like your hair the way it is.","Yeah? Good. That stuff burned like hell.",10],
+        ["I’d pretend I didn’t know you.","Ouch, babe.",-10]]),home,last];
+  }
+  if(round===1){
+    chemistry+=picnic?10:-10;
+    return [
+      note("You arrive at {place} and spot Alpha Brad sitting at your table, looking {look}, like {comparison}."),
+      say("Awooo! {player}! What’s up, dude? Bring it in!"),
+      note("Brad opens his arms for a hug. His tail is already thumping against the chair."),
+      say("Sorry if I’m a little sweaty. I just got back from the gym. Hit chest today.",[
+        ["I can tell. You look good!","Ayyy, appreciate it! I’ve been working on my upper chest lately.",10],
+        ["Do you go to the gym often?","Six days a week, baby. Sunday’s for recovery and watching football.",5],
+        ["Have you ever heard of deodorant?","Dude, that’s not sweat. That’s my Alpha Grease. It’s great for my fur.",-10]]),
+      note("Your order of {meal} arrives."),
+      say(picnic?"Got your favorite right, didn’t I?":"Wait, that’s your LEAST favorite? My bad, dude. Let’s get you something else."),
+      say("So, what do you do for fun?"),note("You tell Brad about your love of {hobby}."),
+      say("Oh, sick! You think you could teach me sometime? I’m probably gonna suck at it, but I’m competitive as hell.",[
+        ["Sure, but I’m not going easy on you.","Hell yeah, that’s the spirit! I’m top dog at the gym. Let’s see how I do on your turf.",15],
+        ["You’re gonna need a little patience.","I spent six months learning to do one pull-up. I can do patience.",5],
+        ["I doubt you’d get it.","Damn. You haven’t even seen me try.",-15]]),
+      more("So, can I see you again?","Yeah, I’d like that.","Brad tries to play it cool. His tail knocks his gym bag over.","I think I’ll pass.","Brad nods and thanks you for telling him."),last];
+  }
+  if(round===2){
+    // One roll keeps the two Alpha Grease jokes on separate visits.
+    const roll=Math.random();
+    const jar=roll<0.05, diner=roll>=0.05 && roll<0.25;
+    const gift=jar?[
+      note("Brad presents you with a suspiciously warm mason jar."),
+      say("Made you your very own batch of Alpha Grease, babe."),
+      say("Picked out all the french fries myself.",[
+        ["You made this just for me?","Yeah, babe. Even put your name on the lid.",10],
+        ["Did you get all of them?","Hang on. Is that a curly one?",5],
+        ["Please take this back.","Damn. I thought you’d like it.",-10]])
+    ]:[
+    note("Brad hands you {gift}."),
+    say("I saw it yesterday and thought of you. Pretty sick, right?",[
+      ["You got this for me?","Yeah. I even wrapped it myself. That’s why there’s so much tape.",10],
+      ["You really surprised me.","Good. I almost sent you a picture of it yesterday.",5],
+      ["I hope you kept the receipt.","Yeah, it’s in the bag.",-10]])
+    ];
+    const greaseChat=diner?[
+      note("As Brad leans over to show you another picture, you notice that he smells faintly of french fries."),
+      [answers.player,"“Why do you smell like french fries?”"],
+      say("Probably the Alpha Grease. I make it myself."),
+      [answers.player,"“What’s Alpha Grease?”"],
+      say("It’s what I put in my fur. I get the grease from the grease traps at my favorite diner.",[
+        ["That’s certainly resourceful.","Exactly, babe. Why spend forty bucks on hair products when I can get that stuff for free?",10],
+        ["Does the diner know about this?","The night shift does.",0],
+        ["That’s disgusting.","Whatever, dude. You probably use chemicals.",-10]])
+    ]:[];
+    return [
+    heading,note("Brad’s ears perk up the second he hears your footsteps."),
+    say("Hey, good lookin’! I sniffed out something for you."),...gift,
+    say("Dude, you should’ve seen me at the gym this morning. I finally benched 315.",[
+      ["That’s impressive!","LET’S GOOO! Dude, when I got that bar up, the whole pack started howling.",15],
+      ["Is that a lot?","Three plates on each side, babe. THREE.",5],
+      ["Do you ever talk about anything besides the gym?","I mean, yeah. I played football in college.",-10]]),
+    note(disaster?"Brad tries to show you a team photo and accidentally opens his front camera. You get a great view of his nostrils.":"Brad shows you an old photo of his college football team."),
+    say("Actually, I kinda miss playing football. Those guys were my pack, you know? After practice we’d hit the all-you-can-eat rib place. They changed the rules because of us."),
+    say("You would’ve liked me back then. I had some absolutely killer frosted tips. Even did the ears."),
+    ...greaseChat,
+    more("Dinner again this weekend?","Only if I get to see those frosted tips.","Brad texts his mom for a better picture.","I’m gonna sit this one out.","Brad pockets his phone and wishes you a good night."),last];
+  }
+  const proposal=say("{player}, will you marry me?",[
+    ["Yes, I’ll marry you!","",0,"marry"],
+    ["No, I’m not ready.","Hey, that’s okay. I like what we’ve got. We can take our time.",0,"decline"]]);
+  if(round===3)return [
+    heading,note("Brad is wearing a button-up shirt. The top three buttons are fighting for their lives."),
+    say("Hey, babe. You look amazing tonight."),
+    say("So Trevor called me out in the pack chat yesterday. Apparently my tail starts wagging every time you text me.",[
+      ["What did you tell him?","That I’ve been seeing someone really cool and I think I’m falling for them.",10],
+      ["Should I be worried?","Nah, dude. He actually told me I’d be an idiot if I messed this up.",5],
+      ["Are you in love with Trevor?","That’s my boy, obviously. But my tail doesn’t do that when HE texts.",0]]),
+    note("Brad takes off his sunglasses. One ear folds back as he reaches into his pocket."),
+    say("Look, I’m not really good at all this romantic crap."),
+    say("But every time something awesome happens to me, you’re the first person I wanna tell."),
+    say("I used to tell everybody I was a lone wolf. Turns out I just hadn’t met you yet."),note("Brad opens a little velvet box. His tail goes completely still."),proposal,last];
+  const followup=round%2===0?[
+    note("Brad is waiting for you at {place}. He’s back to wearing his usual sunglasses."),
+    say("Hey, babe. I got a little ahead of myself last time, huh?"),
+    say("I’m glad you still wanted to see me.",[
+      ["I like you. I just needed time.","Yeah. I can slow down. Even if Trevor says I physically can’t.",10],
+      ["Did you tell Trevor?","He asked. I told him it was between us.",5],
+      ["You made it pretty awkward.","Yeah. Sorry about that.",-10]])]:[
+    note("Brad puts his phone on the table. It’s a picture of him with frosted tips on both ears, grinning through a missing front tooth."),
+    say("Mom finally dug it up. Be honest, babe. Was I a handsome devil or what?",[
+      ["Absolutely.","Knew it. I’m sending this one to the boys.",10],
+      ["What happened to your tooth?","Trevor threw me a pass. I was looking at a girl.",5],
+      ["That haircut is a crime.","Dude, my mom did that.",-10]])];
+  return [heading,...followup,say("I still want a future with you. How are you feeling about it?",[
+    ["I’m ready to talk about that ring.","Okay. Hang on. I wanna do this right.",10],
+    ["I’m happy just dating for now.","Brad nods and leaves the ring in his pocket.",0,"later"]]),proposal,last];
+}
+
 function build(c,round,picnic,activity,disaster){
+ if(c.name==="Alpha Brad")return bradStory(round,picnic,disaster);
  const name=c.name,r=record(c),n=marriedDates(r);
  const i=c.creatorOnly?(round===1?0:1+(round-2)%2):r.married?5+n%2:round<=3?round-1:3+(round-4)%2;
  const variants=data[name][i];
@@ -6526,5 +6657,5 @@ function build(c,round,picnic,activity,disaster){
  scene.push(['Date results','']);
  return scene;
 }
-return {has,build,seated:c=>c.name==="Truck"||c.name==="Wheezy"};
+return {has,build};
 })();
