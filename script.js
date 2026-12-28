@@ -691,6 +691,7 @@ function showPortrait(person, stoodUp) {
     portrait.style.transformOrigin = "center top";
     // Tune these numbers to change the framing for individual cutouts.
     const zoom = [1.57,1.17,1.49,1.15,1.34,1.32,1.13,1,tall ? 2.55 : 1.4,1.18];
+    if(person.file==="wheezy.png")portrait.style.setProperty("--pug-height",(96*portrait.naturalHeight/portrait.naturalWidth)+"vw");
     if(hasTalkingFrames(person))preparePortraitFrames(person);
     portrait.style.transform = "scale(" + zoom[cast.indexOf(person)] + ")";
     portrait.hidden = false;
@@ -789,7 +790,12 @@ button.before(replies);
 style.textContent += `
 #game.vn .stage { min-height:230px; }
 #game.vn #character { object-position:center top; inset:3% 2% auto; width:96%;height:97% }
-#game.vn:not(.ceremony) #character.pugPortrait {object-position:center bottom;height:91%;top:5%}
+#game.vn:not(.ceremony) #character.pugPortrait {
+  /* Anchor her chest to the back edge of the table, even as the dialogue resizes. */
+  inset:auto 0 clamp(50px,10%,106px);
+  margin-inline:auto; width:96%; height:min(108%,var(--pug-height,108%)); object-fit:contain;
+  translate:0 36%; clip-path:inset(0 0 33% 0);
+}
 #game.vn .cafe { position:absolute; bottom:0; left:50%; transform:translateX(-50%);
  width:min(98%,1440px);height:clamp(50px,10%,106px);pointer-events:none; }
 .cafe svg { position:absolute;left:0;top:0;width:100%;height:155%;filter:drop-shadow(0 8px 8px #17090855) }
